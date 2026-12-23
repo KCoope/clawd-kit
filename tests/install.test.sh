@@ -2,6 +2,7 @@
 # install.sh and uninstall.sh in throwaway homes. Needs claude on the PATH. About 2 minutes.
 #   bash tests/install.test.sh
 set -u
+export WT_SESSION=x # as in Windows Terminal, where Claude Code's plain lists look different from Git Bash's (GOTCHAS 34)
 KIT="$(cd "$(dirname "$0")/../clawd-kit" && pwd)"
 BASE="$(mktemp -d)"
 trap 'rm -rf "$BASE"' EXIT
@@ -19,12 +20,12 @@ pick() { # pick <home> <words>...: install.sh with bash, exit code in <home>/cod
   local h="$1"; shift; in_home "$h" env SHELL=/usr/bin/bash bash "$KIT/install.sh" "$@" > "$h/out.txt" 2>&1 < /dev/null; echo $? > "$h/code"
 }
 blocks() { cat "$1" 2>/dev/null | grep -c '>>> clawd window colour'; }
-has_plugin() { in_home "$1" claude plugin list 2>/dev/null | grep -q 'clawd@clawd'; }
-markets() { in_home "$1" claude plugin marketplace list 2>/dev/null | grep -c '^  > clawd$'; }
+has_plugin() { in_home "$1" claude plugin list --json 2>/dev/null | grep -q '"clawd@clawd"'; }
+markets() { in_home "$1" claude plugin marketplace list --json 2>/dev/null | grep -c '"name": "clawd"'; }
 clawds() { # the Clawd folders, plugins and marketplaces in a home, on one line
   local p m
-  p=$(in_home "$1" claude plugin list 2>/dev/null | sed -n 's/^  > \(clawd[a-z-]*\)@.*/\1/p' | sort | tr '\n' ' ')
-  m=$(in_home "$1" claude plugin marketplace list 2>/dev/null | sed -n 's/^  > \(clawd[a-z-]*\)$/\1/p' | sort | tr '\n' ' ')
+  p=$(in_home "$1" claude plugin list --json 2>/dev/null | sed -n 's/^ *"id": "\(clawd[a-z-]*\)@.*/\1/p' | sort | tr '\n' ' ')
+  m=$(in_home "$1" claude plugin marketplace list --json 2>/dev/null | sed -n 's/^ *"name": "\(clawd[a-z-]*\)".*/\1/p' | sort | tr '\n' ' ')
   echo "mods: $(cd "$1/.claude/mods" 2>/dev/null && ls -d clawd* 2>/dev/null | tr '\n' ' ')| plugins: $p| markets: $m"
 }
 ONE='mods: clawd | plugins: clawd | markets: clawd '
@@ -118,9 +119,21 @@ gives() { # gives <theme or -> [VAR=x]...
 ok "block parses, with no marker left in it" 'bash -n "$h/.bashrc" && ! grep -q "@" "$h/fn.sh"'
 ok "Clawd theme: brown window, and he is told" '[ "$(gives custom:clawd WT_SESSION=x)" = "CLAWD_NIGHT=#211812 COLORTERM=truecolor ]11;#211812 after:" ]'
 ok "Clawd Blue theme: navy window, and he is told" '! cmp -s "$h/fn.sh" "$h/fn-brown.sh" && [ "$(FN=fn-brown.sh gives custom:clawd-blue WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ]'
+ok "the one-line install's themes: the same two window colours" '[ "$(FN=fn-brown.sh gives custom:clawd:clawd-blue WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ] && [ "$(gives custom:clawd:clawd WT_SESSION=x)" = "CLAWD_NIGHT=#211812 COLORTERM=truecolor ]11;#211812 after:" ]'
 ok "another theme, or no settings yet: the colour picked here" '[ "$(gives dark WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ] && [ "$(gives - WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ]'
 ok "Git Bash window: full colour, no window colour" '[ "$(gives custom:clawd TERM_PROGRAM=mintty)" = "COLORTERM=truecolor after:" ]'
 ok "Terminal.app and tmux: neither" '[ "$(gives custom:clawd TERM_PROGRAM=Apple_Terminal)" = "after:" ] && [ "$(gives custom:clawd WT_SESSION=x TMUX=1)" = "after:" ]'
+
+# over the one-line install, which reads the repo itself: his pick was ignored there (2026-12-23)
+from() { in_home "$1" claude plugin list --json 2>/dev/null | sed -n '/"id": "clawd@clawd"/,/}/s/^ *"readFromFolder": "\(.*\)".*/\1/p' | sed 's/\\\\/\//g'; }
+h=$(home line)
+in_home "$h" claude plugin install clawd --marketplace "$(winpath "$KIT/..")" > "$h/out.txt" 2>&1 < /dev/null
+had="$(from "$h")"
+ok "one-line install: the repo installs by itself, themes and all" '[[ "$had" == */clawd-kit/clawd ]] && [ -f "$had/looks/clawd-blue.json" ] && grep -q "\"themes\": \"./looks/\"" "$KIT/../.claude-plugin/marketplace.json"'
+pick "$h" blue valley
+ok "over the one-line install: one Clawd, from the installer, as picked" 'is "$h" "blue valley" && [[ "$(from "$h")" == */.claude/mods/clawd ]]'
+run "$h" /usr/bin/bash "$KIT" uninstall.sh
+ok "over the one-line install: uninstalling leaves nothing" '[ "$(clawds "$h")" = "mods: | plugins: | markets: " ]'
 
 # from 0.5.0, where the blue Clawd was a mod of his own
 old="$BASE/old-kit"; mkdir -p "$old"

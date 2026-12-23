@@ -39,7 +39,7 @@ export type Cell = { dx: number; dy: number; glyph: string; fg: number; bg: numb
 // big: it reaches his head's row, so he tucks his feet in to clear it
 export type Thing = { cells: Cell[]; width: number; big: boolean; id: string; green: number }
 export type Look = {
-  ink: string // his colour
+  ink: number // his colour
   width: number // his widest row
   top: number // the row of his top part, standing
   hop: number[] // lift per tick of a jump
@@ -107,7 +107,9 @@ export class Simple {
   private quiet = 0 // ticks since the last turn or press
   private score = 0
 
-  constructor(public look: Look) { this.hopSeq = look.hop }
+  constructor(public look: Look) {
+    this.hopSeq = look.hop
+  }
 
   /** Puts on the other look, where he is. */
   dress(look: Look) {
@@ -128,10 +130,18 @@ export class Simple {
 
   // What the session tells him.
 
-  turnStart() { this.score = 0; this.quiet = 0 }
-  turnEnd() { this.quiet = 0; this.rest = rand(20, 60) }
+  turnStart() {
+    this.score = 0
+    this.quiet = 0
+  }
+  turnEnd() {
+    this.quiet = 0
+    this.rest = rand(20, 60)
+  }
   /** Brought back by /clawd, he is awake. */
-  wake() { this.quiet = 0 }
+  wake() {
+    this.quiet = 0
+  }
   /** Is Claude working? He notices the work start, and is pleased when it ends. */
   work(on: boolean) {
     if (on && !this.working) {
@@ -217,7 +227,8 @@ export class Simple {
 
     if (this.working) {
       this.target = HOME
-      if (this.x !== this.target) this.gaze = this.target > this.x ? 1 : -1 // he faces the way he walks
+      if (this.x !== this.target)
+        this.gaze = this.target > this.x ? 1 : -1 // he faces the way he walks
       else if (this.gaze < 0) {
         this.gaze = 0 // arrived facing left: turn around
         this.turning = TURN_TICKS
@@ -271,7 +282,30 @@ export class Simple {
   }
 
   /** Rows he is off the ground. */
-  lift() { return this.hop >= 0 ? this.hopSeq[this.hop] ?? 0 : 0 }
+  lift() {
+    return this.hop >= 0 ? (this.hopSeq[this.hop] ?? 0) : 0
+  }
+
+  /** The strip as it goes on screen: the scene, and him laid over it. */
+  draw(): Uint32Array {
+    const words = this.scene()
+    for (const { x, y, text } of this.body())
+      for (const [i, glyph] of [...text].entries()) {
+        if (y < 0 || y >= ROWS || x + i < 0 || x + i >= this.width) continue
+        words.set([glyph.codePointAt(0) ?? 0x20, this.look.ink, DEFAULT], (y * this.width + x + i) * 3)
+      }
+    return words
+  }
+
+  /** Is this cell part of him? */
+  hits(x: number, y: number) {
+    return this.body().some(row => row.y === y && x >= row.x && x < row.x + [...row.text].length)
+  }
+
+  /** His rows, where they are in the strip; a crouch or a jump's top leaves one empty. */
+  private body() {
+    return this.clawd().map((part, r) => ({ x: this.x + part.left, y: this.look.top + r - this.lift(), text: part.text }))
+  }
 
   /** Everything but him, three words a cell: glyph, colour, background. */
   scene(): Uint32Array {

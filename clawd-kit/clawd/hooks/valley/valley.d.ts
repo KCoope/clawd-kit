@@ -9,7 +9,16 @@ type Reel = { clip: Clip; frame: number; cells: Uint32Array; open: () => Reel; n
 
 /** Clawd's valley: told what the session is doing, it steps and draws. See valley.js. */
 export class Valley {
-  constructor(options?: { colour?: 'orange' | 'blue'; columns?: number; maxRows?: number; clear?: boolean; shades?: boolean; plain?: boolean; bulbs?: number; left?: number })
+  constructor(options?: {
+    colour?: 'orange' | 'blue'
+    columns?: number
+    maxRows?: number
+    clear?: boolean
+    shades?: boolean
+    plain?: boolean
+    bulbs?: number
+    left?: number
+  })
   colour: 'orange' | 'blue'
   columns: number
   rows: number

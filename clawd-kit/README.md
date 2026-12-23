@@ -5,7 +5,9 @@ Clawd lives in the snow above your Claude Code prompt. The installer asks two th
 - **His colour:** orange on dark brown, or blue on navy.
 - **His strip:** the simple one, where he runs and jumps while Claude works, or the valley, where he acts out what Claude is doing. In the valley he searches with a lantern, works at an anvil, waves when Claude asks you something, and rests by a fire that burns lower as your usage limit runs down. Every ninth finished job sets off a snowboard run.
 
-You need Claude Code installed first. Unzip this folder anywhere, then follow the steps for your computer. The installer puts Clawd and his themes in your Claude Code folder and adds a short `claude` function to your shell's startup file, which colours the window.
+This folder is for people who want the window coloured too. If you only want Clawd, one line in Claude Code does it: `/plugin install clawd --marketplace KCoope/clawd-kit`.
+
+You need Claude Code installed first. If you already used that line, the installer takes over from it. Unzip this folder anywhere, then follow the steps for your computer. The installer puts Clawd and his themes in your Claude Code folder and adds a short `claude` function to your shell's startup file, which colours the window.
 
 ## Mac
 

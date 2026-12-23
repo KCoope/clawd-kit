@@ -19,7 +19,7 @@ HAND_MAX_LINES = 120
 DESCRIBED = {
     "clawd-kit": "everything that ships: the mod, its two themes, installers, uninstallers and the README people read",
     "docs": "the README's pictures: simple/ and valley/, each with orange/ and blue/, one GIF a state",
-    "tests": "the installers' tests, run in throwaway homes",
+    "tests": "the installers' tests, run in throwaway homes, and a real session on Mac and Linux",
     "tools": "docmap.py (this checker), make-zip.py (builds and checks clawd-kit.zip), make-pictures.py, and valley/ (the valley's art as code)",
     "README.md": "the repo's front page: what it is, working on it, cutting a release",
     "done": "build records, one per task; local only (listed in .git/info/exclude), never committed",

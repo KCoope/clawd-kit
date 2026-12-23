@@ -4,8 +4,8 @@ One entry per trap that cost time, written as a trip-wire: what breaks, how to s
 and the date. Number them; cite the number from the code that the trap touches.
 
 1. **A Button under the pointer or the focus is drawn inverted.** On block art that reads as chunks
-   of Clawd missing, and no prop turns it off. His rows are `Client` regions (`hooks/clawd-sprite.tsx`)
-   drawing plain Text that post a press. A test fails if a Button ever wraps him again. (2026-10-22)
+   of Clawd missing, and no prop turns it off. He is part of a picture, and a see-through `Client`
+   sheet over it (`hooks/touch.tsx`) posts where a click landed. A test fails if a Button ever wraps him again. (2026-10-22)
 2. **A hidden band's timer can't be counted in the test suite.** The kit allows one hook per event
    and `mock.clock` owns `clock.every`; a hidden tick writes no state. Prove a timer change with a
    throwaway copy that counts ticks and reports them through `/clawd`'s reply. Hidden, the old code
@@ -63,9 +63,11 @@ and the date. Number them; cite the number from the code that the trap touches.
     `session.compact` and `session.append` at the door `compaction` are sent past it the same way. The
     valley reads the words on the spinner line, then asks the session's size: a chat just packed down
     has none until the next answer. (2026-12-23)
-19. **A `Client` drawn over a `Raster` holds back every repaint of it,** by `$.ui.blit` or by a redraw,
-    while clicks still work. He stood frozen in a real window with every test green, because the
-    tests counted repaints sent. Put the `Client` first in the tree. (2026-12-22)
+19. **A still `Client` over a `Raster` holds back every repaint, and one under it never gets a click.**
+    He stood frozen in a real window, so the sheet went underneath, and v0.6.0 shipped a valley that ignored
+    every click. Both times every test was green: the kit hands a click straight to the sheet. The sheet now lies
+    on top and draws itself anew at the picture's pace, with a new `key` each time (`hooks/touch.tsx`), for about
+    one point of a core. `tests/session.test.py` clicks him in a real session and waits for the heart. (2026-12-23)
 20. **A `Raster` holds 1,024 ink-and-paper pairs for about a second each,** then paints the nearest it
     still has: he turned red at the end of the big run, which passed 2,000 a second. 757 new pairs a
     second came out right, 1,250 did not. `tools/valley/thin.js` folds rare pairs, `tidy()` writes each
@@ -103,3 +105,22 @@ and the date. Number them; cite the number from the code that the trap touches.
     too, so both colours' frames load at the start. (2026-12-23)
 29. **`tool.call` from a mod opens no permission prompt, and a test session needs no login:** point
     `ANTHROPIC_BASE_URL` at a small server on 127.0.0.1 that answers with the tool call you want to see. (2026-12-23)
+30. **A theme that comes with a plugin has a longer name:** picked from the one-line install, `Clawd Blue` is
+    saved as `custom:clawd:clawd-blue`, from the installer as `custom:clawd-blue`. He stayed orange in the blue
+    theme until the mod and both window blocks knew the two forms. (2026-12-23)
+31. **Both installs are called `clawd@clawd`, and the first one there wins.** Over the one-line install, the zip's
+    installer only refreshed the copy that reads GitHub and then said "blue, with the valley strip" while he
+    stayed orange and simple. It now looks at where the marketplace points, and takes the other one out first.
+    The other way round, Claude Code refuses by itself and says why. (2026-12-23)
+32. **The themes sit in `clawd/looks/`, not `clawd/themes/`.** Claude Code lists a plugin's `themes/` folder by
+    itself, so the zip install, which copies them to your own themes folder, would list each one twice. The
+    one-line install names the folder in `.claude-plugin/marketplace.json`; `claude plugin validate` says it
+    does not read that path, but `/theme` does list them. (2026-12-23)
+33. **Laying the band out again on every tick is what costs, not the drawing.** The simple strip, 20 rows of text laid
+    out seven times a second, took 7.4% of a core; the same scene as one picture, repainted with `$.ui.blit`, takes
+    2.9%. Bump `frame` only for a new strip, colour, size or pace. A test counts it. (2026-12-23)
+34. **Claude Code's plain lists look different in each terminal:** `claude plugin list` marks a name with `>` in Git
+    Bash and with `❯` in Windows Terminal, VS Code and most others. The installers looked for `>`, so for most people
+    they never saw a Clawd that was already there, and v0.6.0 left a dead entry behind for the old blue one. The
+    suites looked for `>` too, in Git Bash, and passed. Read the lists with `--json`; the suites now run as if in
+    Windows Terminal. (2026-12-23)

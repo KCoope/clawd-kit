@@ -1,9 +1,10 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { NIGHTS } from '../hooks/palette.js'
-import { PEAKS } from '../hooks/peaks'
-import { Simple } from '../hooks/simple'
+import { NIGHTS } from '../hooks/valley/palette.js'
+import { PEAKS } from '../hooks/simple/peaks'
+import { Simple } from '../hooks/simple/simple'
+import { TREES } from '../hooks/simple/trees'
 
 // Two strips and two colours: /clawd picks the strip, the theme picks the colour. Before 0.6.0 each look was a mod of
 // its own, and swapping meant running the installer.
@@ -13,17 +14,30 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   surface: 'terminal',
-  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 30, bodyColumns: 80, scroll: { offset: 0, bodyRows: 30 }, view: {} },
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 30,
+    bodyColumns: 80,
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
 } as const
 type $T = Parameters<TestBody>[0]
-const ORANGE = '#d97757'
-const BLUE = '#7cc4ff'
 
-async function begin($: $T, on: On, { theme = 'custom:clawd', stored = {} as Record<string, unknown>, night = undefined as string | undefined } = {}) {
+async function begin(
+  $: $T,
+  on: On,
+  { theme = 'custom:clawd', stored = {} as Record<string, unknown>, night = undefined as string | undefined } = {},
+) {
   const box = { theme, kept: new Map(Object.entries(stored)), last: '' }
   const clock = mock.clock(on)
   on('store.get', (_, e) => ({ value: box.kept.get(e.key) }))
-  on('store.set', (_, e) => { box.kept.set(e.key, e.value); return { value: { isSet: true, version: 1 } } })
+  on('store.set', (_, e) => {
+    box.kept.set(e.key, e.value)
+    return { value: { isSet: true, version: 1 } }
+  })
   on('command.register', () => ({ value: { command: 'clawd' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', (_, e) => ({ value: e.name === 'CLAWD_NIGHT' ? night : undefined }))
@@ -31,33 +45,36 @@ async function begin($: $T, on: On, { theme = 'custom:clawd', stored = {} as Rec
   on('command.run', { command: 'theme' }, () => ({ text: '' }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('prompt.read', () => ({ value: { text: '', cursor: 0 } }))
-  on('ui.blit', (_, e) => { if ('cells' in e) box.last = e.cells; return { value: {} } })
-  on('ui.render', ($, e) => { const { Text } = $.ui.resolve(e); return <Text>engine</Text> })
+  on('ui.blit', (_, e) => {
+    if ('cells' in e) box.last = e.cells
+    return { value: {} }
+  })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
   // /theme answers first and saves the pick a moment later
-  const pickTheme = async (name: string) => { await run($, 'theme'); await clock.advance(100); box.theme = name; await clock.advance(400) }
+  const pickTheme = async (name: string) => {
+    await run($, 'theme')
+    await clock.advance(100)
+    box.theme = name
+    await clock.advance(400)
+  }
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   return { clock, box, pickTheme }
 }
 type Ui = { find: (query: { type?: string; key?: string }) => Promise<{ props: Record<string, unknown> } | undefined> }
 /** Which strip is up, and in which colour: read off what is drawn, never off the mod's own state. */
 async function look(ui: Ui) {
-  const raster = await ui.find({ key: 'valley' })
-  if (raster !== undefined) {
-    const raw = atob(String(raster.props.cells)), b = new Uint8Array(raw.length)
-    for (let i = 0; i < raw.length; i += 1) b[i] = raw.charCodeAt(i)
-    const words = new Uint32Array(b.buffer)
-    let warm = 0, cool = 0 // the cells of his coat
-    for (let i = 0; i < words.length; i += 3) for (const v of [words[i + 1] ?? 0, words[i + 2] ?? 0]) {
-      if (v === 0xcc7755 || v === 0xdd7755) warm += 1
-      if (v === 0x66aaff || v === 0x66bbff || v === 0x66aaee) cool += 1
-    }
-    return `valley ${warm > cool ? 'orange' : 'blue'}`
-  }
-  const row = await ui.find({ key: 'clawd-1' }), sprite = JSON.stringify(row)
-  if (row === undefined) return 'none'
-  return `simple ${sprite.includes(BLUE) ? 'blue' : sprite.includes(ORANGE) ? 'orange' : '?'}`
+  const raster = await ui.find({ key: 'strip' })
+  if (raster === undefined) return 'none'
+  const words = new Uint32Array(Uint8Array.from(atob(String(raster.props.cells)), c => c.charCodeAt(0)).buffer)
+  const cells = (...coat: number[]) => words.filter((v, i) => i % 3 > 0 && coat.includes(v)).length
+  if (raster.props.rows === 6) return `simple ${cells(PEAKS.ink) > 0 ? 'blue' : cells(TREES.ink) > 0 ? 'orange' : '?'}`
+  return `valley ${cells(0xcc7755, 0xdd7755) > cells(0x66aaff, 0x66bbff, 0x66aaee) ? 'orange' : 'blue'}`
 }
-const run = ($: $T, command: string, args = '') => $.command.run({ command, args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+const run = ($: $T, command: string, args = '') =>
+  $.command.run({ command, args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
 const clawd = async ($: $T, args = '') => String((await run($, 'clawd', args)).text)
 
 test('/clawd valley and /clawd simple swap the strip at once, and a hidden Clawd comes back with it', async ($, on) => {
@@ -80,12 +97,19 @@ test('/clawd valley and /clawd simple swap the strip at once, and a hidden Clawd
 test('the valley put up in a quiet session starts by the fire, and in the middle of a turn at work', async ($, on) => {
   const { clock, box } = await begin($, on)
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: true } }) // running /clawd counts as working for a moment
-  const at = async (word: string) => { await clawd($, word); await clock.advance(4000); return box.last }
+  const at = async (word: string) => {
+    await clawd($, word)
+    await clock.advance(4000)
+    return box.last
+  }
   const quiet = await at('valley')
   await clawd($, 'simple')
   await $.turn.start({ turnId: 't1', text: 'hi' })
   const busy = await at('valley')
-  const fire = (cells: string) => { const b = Uint8Array.from(atob(cells), c => c.charCodeAt(0)); return new Uint32Array(b.buffer).filter(v => v === 0xffcc55 || v === 0xffaa33 || v === 0xff7722 || v === 0xff9933).length }
+  const fire = (cells: string) => {
+    const b = Uint8Array.from(atob(cells), c => c.charCodeAt(0))
+    return new Uint32Array(b.buffer).filter(v => v === 0xffcc55 || v === 0xffaa33 || v === 0xff7722 || v === 0xff9933).length
+  }
   expect(fire(quiet)).toBeGreaterThan(fire(busy))
   expect(fire(busy)).toBe(0)
   await ui.unmount()
@@ -110,7 +134,9 @@ test('a pick made before the installer was last told something no longer counts'
 test('a wrong word changes nothing and says what there is', async ($, on) => {
   const { box } = await begin($, on)
   const ui = await $.ui.mount(BAND)
-  expect(await clawd($, 'vally')).toBe('Run /clawd simple or /clawd valley to pick a strip, or /clawd alone to hide Clawd or bring him back.')
+  expect(await clawd($, 'vally')).toBe(
+    'Run /clawd simple or /clawd valley to pick a strip, or /clawd alone to hide Clawd or bring him back.',
+  )
   expect(await look(ui)).toBe('simple orange')
   expect(box.kept.has('strip')).toBe(false)
   await ui.unmount()
@@ -131,6 +157,18 @@ test('the theme makes him blue or orange, in either strip, as soon as /theme clo
   await ui.unmount()
 })
 
+test('the themes that come with the one-line install count too', async ($, on) => {
+  const { pickTheme } = await begin($, on)
+  const ui = await $.ui.mount(BAND)
+  await pickTheme('custom:clawd:clawd-blue')
+  expect(await look(ui)).toBe('simple blue')
+  await pickTheme('custom:clawd:clawd')
+  expect(await look(ui)).toBe('simple orange')
+  await pickTheme('custom:clawd-blueish') // someone's own
+  expect(await look(ui)).toBe('simple orange')
+  await ui.unmount()
+})
+
 test('a theme picked in another window reaches him at the next turn', async ($, on) => {
   const { box } = await begin($, on)
   const ui = await $.ui.mount(BAND)
@@ -147,10 +185,16 @@ test('/clawd blue names the theme to pick', async ($, on) => {
 })
 
 test('the valley shows the window through only where the window is its own night', async ($, on) => {
-  const { pickTheme } = await begin($, on, { night: '#0f1724', theme: 'custom:clawd-blue', stored: { strip: { name: 'valley', since: 0 } } })
+  const { pickTheme } = await begin($, on, {
+    night: '#0f1724',
+    theme: 'custom:clawd-blue',
+    stored: { strip: { name: 'valley', since: 0 } },
+  })
   const ui = await $.ui.mount(BAND)
-  const see = async () => { // is any cell the terminal's own colour
-    const raw = atob(String((await ui.find({ key: 'valley' }))?.props.cells)), b = Uint8Array.from(raw, c => c.charCodeAt(0))
+  const see = async () => {
+    // is any cell the terminal's own colour
+    const raw = atob(String((await ui.find({ key: 'strip' }))?.props.cells)),
+      b = Uint8Array.from(raw, c => c.charCodeAt(0))
     return new Uint32Array(b.buffer).some((v, i) => i % 3 === 2 && v === 0x01000000)
   }
   expect(NIGHTS.blue).toBe(0x0f1724)
@@ -161,7 +205,8 @@ test('the valley shows the window through only where the window is its own night
 })
 
 test('dozing off as he lands leaves nothing frozen: pressed, he is up at once', async () => {
-  for (let i = 0; i < 40; i += 1) { // the tick he lands in is one of these
+  for (let i = 0; i < 40; i += 1) {
+    // the tick he lands in is one of these
     const strip = new Simple(PEAKS)
     strip.resize(80)
     for (let t = 0; t < 1990 + i; t += 1) strip.advance()

@@ -17,8 +17,7 @@ const BLANK = pxRow(PX, () => false)
 const HEAD_PX = pxRow(PX, i => i >= 3 && i <= 14)
 const ARMS_PX = pxRow(PX, i => i >= 1 && i <= 16)
 const BODY_PX = HEAD_PX
-const eyesPx = (gaze: number, shut: boolean) =>
-  pxRow(PX, i => i >= 3 && i <= 14 && (shut || (i !== 5 + gaze && i !== 12 + gaze)))
+const eyesPx = (gaze: number, shut: boolean) => pxRow(PX, i => i >= 3 && i <= 14 && (shut || (i !== 5 + gaze && i !== 12 + gaze)))
 const LEGS_PX = pxRow(PX, i => [4, 6, 11, 13].includes(i))
 const STEP_PX = pxRow(PX, i => [5, 7, 10, 12].includes(i))
 const TUCK_PX = pxRow(PX, i => [5, 6, 11, 12].includes(i)) // on the way up and down
@@ -70,7 +69,7 @@ function treeShape(design: string[], id: string, green: number): Thing {
         dy: rows - 1 - r,
         glyph: GLYPH[mask] ?? ' ',
         fg: palette[front] ?? PINE,
-        bg: back === undefined ? DEFAULT : palette[back] ?? PINE,
+        bg: back === undefined ? DEFAULT : (palette[back] ?? PINE),
       })
     }
   }
@@ -90,7 +89,7 @@ function pickTree(pool: Thing[][], last: Thing | undefined): Thing {
 }
 
 export const TREES: Look = {
-  ink: '#d97757',
+  ink: 0xd97757,
   width: 9,
   top: FEET - 2,
   // A crouch first (anticipation), then up two rows. Over a big tree his feet tuck in at the top, which clears it by a

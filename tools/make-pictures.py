@@ -30,9 +30,9 @@ LOOKS = {
 
 # Each state is the strip itself, played again until a take shows what its caption says.
 RECORDER = """import { test } from 'claude-code/testing'
-import { PEAKS } from '../hooks/peaks'
-import { Simple } from '../hooks/simple'
-import { TREES } from '../hooks/trees'
+import { PEAKS } from '../hooks/simple/peaks'
+import { Simple } from '../hooks/simple/simple'
+import { TREES } from '../hooks/simple/trees'
 
 const COLUMNS = %(columns)d
 type Shot = { cells: number[]; rows: { top: number; left: number; text: string }[]; x: number; lift: number }

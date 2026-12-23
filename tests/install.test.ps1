@@ -5,8 +5,9 @@ $Base = Join-Path ([IO.Path]::GetTempPath()) ('clawd-test-' + [guid]::NewGuid().
 New-Item -ItemType Directory -Force $Base | Out-Null
 $realUser = $env:USERPROFILE; $realHome = $env:HOME; $realConfig = $env:CLAUDE_CONFIG_DIR
 $script:pass = 0; $script:fail = 0
+$env:WT_SESSION = 'x' # as in Windows Terminal, where Claude Code's plain lists look different from Git Bash's (GOTCHAS 34)
 function Ok($name, [scriptblock]$test) { $r = $false; try { $r = [bool](& $test) } catch { $r = $false }; if ($r) { "PASS  $name"; $script:pass++ } else { "FAIL  $name"; $script:fail++ } }
-function Home($n) { $h = Join-Path $Base $n; New-Item -ItemType Directory -Force (Join-Path $h 'Documents') | Out-Null; $h }
+function Home($n) { $h = Join-Path $Base $n; New-Item -ItemType Directory -Force (Join-Path $h 'Documents'), (Join-Path $h 'AppData/Local') | Out-Null; $h } # without the second, PowerShell drops its module cache in the repo
 function Use($h) { $env:USERPROFILE = $h; $env:HOME = $h; $env:CLAUDE_CONFIG_DIR = Join-Path $h '.claude' }
 # Input is always piped, so the installer never waits at its question (GOTCHAS 17); $answer is what it reads.
 function Run($h, $s, $from = $kit, $choice = '', $answer = '') {
@@ -20,8 +21,8 @@ function Run($h, $s, $from = $kit, $choice = '', $answer = '') {
 # The Clawd folders, plugins and marketplaces in a home, on one line.
 function Clawds($h) {
   Use $h
-  $p = @((& claude plugin list 2>$null) | ForEach-Object { if ($_ -match '^\s*> (clawd[a-z-]*)@') { $Matches[1] } } | Sort-Object) -join ' '
-  $m = @((& claude plugin marketplace list 2>$null) | ForEach-Object { if ($_ -match '^\s*> (clawd[a-z-]*)\s*$') { $Matches[1] } } | Sort-Object) -join ' '
+  $p = @((& claude plugin list --json 2>$null) | ForEach-Object { if ($_ -match '^\s*"id": "(clawd[a-z-]*)@') { $Matches[1] } } | Sort-Object) -join ' '
+  $m = @((& claude plugin marketplace list --json 2>$null) | ForEach-Object { if ($_ -match '^\s*"name": "(clawd[a-z-]*)"') { $Matches[1] } } | Sort-Object) -join ' '
   $d = @(Get-ChildItem -Directory (Join-Path $h '.claude\mods') -Filter 'clawd*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name } | Sort-Object) -join ' '
   "mods: $d | plugins: $p | markets: $m"
 }
@@ -31,8 +32,8 @@ function Is($h, $o, $want) { $script:code -eq 0 -and $o -notmatch 'Failed' -and 
 function Prof($h) { Join-Path $h 'Documents\WindowsPowerShell\profile.ps1' }
 function Blocks($p) { if (Test-Path $p) { ([regex]::Matches([IO.File]::ReadAllText($p), '>>> clawd window colour')).Count } else { 0 } }
 function Parses($p) { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$null, [ref]$e); -not $e }
-function HasPlugin($h) { Use $h; ((& claude plugin list 2>$null) -join ' ') -match 'clawd@clawd' }
-function Markets($h) { Use $h; @((& claude plugin marketplace list 2>$null) | Where-Object { $_ -match '^\s*> clawd$' }).Count }
+function HasPlugin($h) { Use $h; ((& claude plugin list --json 2>$null) -join ' ') -match '"clawd@clawd"' }
+function Markets($h) { Use $h; @((& claude plugin marketplace list --json 2>$null) | Where-Object { $_ -match '"name": "clawd"' }).Count }
 
 try {
   $h = Home 'fresh'
@@ -132,8 +133,16 @@ try {
   Ok 'no marker left in the block' { -not [IO.File]::ReadAllText($p).Contains('@TINT@') }
   Ok 'Clawd theme: brown window, and he is told' { (Gives 'custom:clawd' "`$env:WT_SESSION = 'x'") -eq 'window=#211812 night=#211812 colour=truecolor after=' }
   Ok 'Clawd Blue theme: navy window, and he is told' { [IO.File]::ReadAllText($blockFn) -ne [IO.File]::ReadAllText($brownFn) -and (Gives 'custom:clawd-blue' "`$env:WT_SESSION = 'x'" $brownFn) -eq 'window=#0f1724 night=#0f1724 colour=truecolor after=' }
+  Ok "the one-line install's themes: the same two window colours" { (Gives 'custom:clawd:clawd-blue' "`$env:WT_SESSION = 'x'" $brownFn) -eq 'window=#0f1724 night=#0f1724 colour=truecolor after=' -and (Gives 'custom:clawd:clawd' "`$env:WT_SESSION = 'x'") -eq 'window=#211812 night=#211812 colour=truecolor after=' }
   Ok 'another theme, or no settings yet: the colour picked here' { (Gives 'dark' "`$env:WT_SESSION = 'x'") -eq 'window=#0f1724 night=#0f1724 colour=truecolor after=' -and (Gives '' "`$env:WT_SESSION = 'x'") -eq 'window=#0f1724 night=#0f1724 colour=truecolor after=' }
   Ok 'the classic console: neither' { (Gives 'custom:clawd' "`$x = 1") -eq 'window= night= colour= after=' }
+
+  # over the one-line install, which reads the repo itself: his pick was ignored there (2026-12-23)
+  function ReadsFrom($h) { Use $h; [regex]::Match(((& claude plugin list --json 2>$null) -join "`n"), '"id": "clawd@clawd"[^}]*"readFromFolder": "([^"]*)"').Groups[1].Value.Replace('\\', '\') }
+  $h = Home 'line'; Use $h
+  & claude plugin install clawd --marketplace (Split-Path $kit) 2>&1 | Out-Null
+  $had = ReadsFrom $h; $o = Run $h 'install.ps1' $kit 'blue valley'
+  Ok 'over the one-line install: one Clawd, from the installer, as picked' { $had -like '*\clawd-kit\clawd' -and (Is $h $o 'blue valley') -and (ReadsFrom $h) -like '*\.claude\mods\clawd' }
 
   # from 0.5.0, where the blue Clawd was a mod of his own
   $zip = Join-Path $Base 'old.zip'; $old = Join-Path $Base 'old-kit'
@@ -183,6 +192,7 @@ try {
     'claude --no-such-flag 2>$null | Out-Null; $b = $LASTEXITCODE',
     "'x' | claude --version | Out-Null; `$c = `$LASTEXITCODE",
     '"$a $b $c"')
+  $env:WT_SESSION = $null # no window colour among the codes
   $exitCodes = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $codes | Out-String).Trim()
   Ok "keeps exit codes and takes piped input ($exitCodes)" { $exitCodes -match '^0 [1-9]\d* 0$' }
 

@@ -1,4 +1,4 @@
-/** Redraw counter: each tick of the scene bumps it. */
+/** Bumped when the band has to be laid out again: another strip, colour, size or pace. */
 export type Frame = number
 
 declare module 'claude-code' {

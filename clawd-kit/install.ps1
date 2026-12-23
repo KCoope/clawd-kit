@@ -43,15 +43,22 @@ foreach ($word in $words) {
   else { Write-Host 'Pick orange or blue, and simple or valley, like this: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 blue valley'; exit 1 }
 }
 if ($pick.colour -eq 'blue') { $theme = 'Clawd Blue'; $tint = '#0f1724' } else { $theme = 'Clawd'; $tint = '#211812' }
-# whole names, since clawd also matches clawd-peaks (GOTCHAS 16)
-function Test-ClawdMarket($name) { ((& claude plugin marketplace list 2>$null) -join "`n") -match "(?m)^\s*> $([regex]::Escape($name))\s*$" }
-function Test-ClawdPlugin($name) { ((& claude plugin list 2>$null) -join "`n") -match "(?m)^\s*> $([regex]::Escape("$name@$name"))\s*$" }
+# whole names, since clawd also matches clawd-peaks (GOTCHAS 16), and as JSON, since the plain list looks different in each terminal (GOTCHAS 34)
+function Test-ClawdMarket($name) { ((& claude plugin marketplace list --json 2>$null) -join "`n") -match "`"name`":\s*`"$name`"" }
+function Test-ClawdPlugin($name) { ((& claude plugin list --json 2>$null) -join "`n") -match "`"id`":\s*`"$name@$name`"" }
 
 # The blue Clawd of 0.5.0 and before comes out first: both would draw above the prompt and answer /clawd.
 if (Test-ClawdPlugin 'clawd-peaks') { & claude plugin uninstall 'clawd-peaks@clawd-peaks' | Out-Null }
 if (Test-ClawdMarket 'clawd-peaks') { & claude plugin marketplace remove 'clawd-peaks' | Out-Null }
 $peaks = Join-Path $config 'mods\clawd-peaks'
 if (Test-Path -LiteralPath $peaks) { Remove-Item -Recurse -Force -LiteralPath $peaks }
+
+# A Clawd installed straight from GitHub comes out too: it has the same name, and it can't hold what was picked here.
+$ours = ((& claude plugin marketplace list --json 2>$null) -join "`n") -match '"path":\s*"[^"]*mods[\\/]+clawd"'
+if (-not $ours -and (Test-ClawdMarket 'clawd')) {
+  if (Test-ClawdPlugin 'clawd') { & claude plugin uninstall 'clawd@clawd' | Out-Null }
+  & claude plugin marketplace remove 'clawd' | Out-Null
+}
 
 # The mod installs from the config folder as a one-plugin marketplace.
 New-Item -ItemType Directory -Force -Path (Join-Path $config 'mods'), (Join-Path $config 'themes') | Out-Null
@@ -65,8 +72,8 @@ if (-not (Test-ClawdPlugin 'clawd')) {
   & claude plugin install 'clawd@clawd'
   if ($LASTEXITCODE -ne 0) { Write-Host 'Installing Clawd failed; the lines above say why.'; exit 1 }
 }
-Copy-Item -Force (Join-Path $here 'clawd-theme.json') (Join-Path $config 'themes\clawd.json')
-Copy-Item -Force (Join-Path $here 'clawd-blue-theme.json') (Join-Path $config 'themes\clawd-blue.json')
+Copy-Item -Force (Join-Path $here 'clawd/looks/clawd.json') (Join-Path $config 'themes\clawd.json')
+Copy-Item -Force (Join-Path $here 'clawd/looks/clawd-blue.json') (Join-Path $config 'themes\clawd-blue.json')
 
 # Window colour: a claude wrapper in each PowerShell profile present.
 $block = @'
@@ -78,7 +85,7 @@ function claude {
   if (-not $exe) { Write-Error 'Claude Code is not on the PATH.'; return }
   $night = '@TINT@'
   $settings = Join-Path $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }) 'settings.json'
-  if ((Test-Path -LiteralPath $settings) -and [IO.File]::ReadAllText($settings) -match '"theme"\s*:\s*"custom:(clawd|clawd-blue)"') {
+  if ((Test-Path -LiteralPath $settings) -and [IO.File]::ReadAllText($settings) -match '"theme"\s*:\s*"custom:(?:clawd:)?(clawd|clawd-blue)"') {
     $night = if ($Matches[1] -eq 'clawd') { '#211812' } else { '#0f1724' }
   }
   $tint = $false

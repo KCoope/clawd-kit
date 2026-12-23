@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { Valley } from '../hooks/valley.js'
+import { Valley } from '../hooks/valley/valley.js'
 
 // The mod end to end: session events in, cells on screen out. Which show follows which event is checked in detail by
 // tools/valley/check.mjs; these tests catch the wiring, a frame the terminal would refuse, and a timer left running.
@@ -13,34 +13,54 @@ const BAND = {
   component: 'AbovePrompt',
   requestId: 'band',
   surface: 'terminal',
-  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 30, bodyColumns: COLUMNS, scroll: { offset: 0, bodyRows: 30 }, view: {} },
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 30,
+    bodyColumns: COLUMNS,
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
 } as const
 type $T = Parameters<TestBody>[0]
 const UP = { name: 'valley', since: 0 } // as /clawd valley leaves it
 
 const decode = (text: string) => {
-  const raw = atob(text), b = new Uint8Array(raw.length)
+  const raw = atob(text),
+    b = new Uint8Array(raw.length)
   for (let i = 0; i < raw.length; i += 1) b[i] = raw.charCodeAt(i)
   return new Uint32Array(b.buffer)
 }
 
 type Screen = { cells: Uint32Array; rows: number; blits: number; asked: number; site: string; refused: number; isCovered: boolean }
 /** What is on screen, from the drawing and every repaint after it. Its hooks go in before the first `$` call. */
-async function begin($: $T, on: On, { stored: also = {} as Record<string, unknown>, draft = '', shared = undefined as { bulbs: unknown } | undefined } = {}) {
+async function begin(
+  $: $T,
+  on: On,
+  { stored: also = {} as Record<string, unknown>, draft = '', shared = undefined as { bulbs: unknown } | undefined } = {},
+) {
   const screen: Screen = { cells: new Uint32Array(), rows: 0, blits: 0, asked: 0, site: '', refused: 0, isCovered: false }
   const box: { text: string; tokens?: number } = { text: draft, tokens: 50_000 }
   const clock = mock.clock(on)
   const stored = { strip: UP, ...also }
   if (shared === undefined) mock.store(on, stored)
-  else { // a store another window writes to as well
+  else {
+    // a store another window writes to as well
     on('store.get', (_, e) => ({ value: e.key === 'bulbs' ? shared.bulbs : e.key === 'strip' ? UP : undefined }))
-    on('store.set', (_, e) => { if (e.key === 'bulbs') shared.bulbs = e.value; return { value: { isSet: true, version: 1 } } })
+    on('store.set', (_, e) => {
+      if (e.key === 'bulbs') shared.bulbs = e.value
+      return { value: { isSet: true, version: 1 } }
+    })
   }
   on('command.register', () => ({ value: { command: 'clawd' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('env.get', () => ({ value: undefined }))
   on('settings.read', () => ({ value: {} }))
-  on('prompt.read', () => { screen.asked += 1; return { value: { text: box.text, cursor: 0 } } })
+  on('prompt.read', () => {
+    screen.asked += 1
+    return { value: { text: box.text, cursor: 0 } }
+  })
   on('tool.check', () => ({ decision: 'allow' }))
   on('session.state', (_, e) => ({ status: e.status }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
@@ -48,12 +68,21 @@ async function begin($: $T, on: On, { stored: also = {} as Record<string, unknow
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('agent.spawn', () => ({ model: 'x', agentId: 'a1' }))
   on('agent.report', (_, e) => ({ text: e.text }))
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, ...(box.tokens === undefined ? {} : { tokens: box.tokens }) }, rateLimits: [] } }))
+  on('session.usage', () => ({
+    value: { startedAt: 0, context: { window: 200_000, ...(box.tokens === undefined ? {} : { tokens: box.tokens }) }, rateLimits: [] },
+  }))
   on('ui.render', { component: 'Spinner' }, ($, e) => $.ui.resolve(e).Text({ children: '' }))
   on('ui.blit', (_, e) => {
-    if (screen.isCovered) { screen.refused += 1; return { value: { deny: 'no Raster of its own is mounted' } } }
+    if (screen.isCovered) {
+      screen.refused += 1
+      return { value: { deny: 'no Raster of its own is mounted' } }
+    }
     screen.site = e.requestId
-    if ('cells' in e) { screen.cells = decode(e.cells); screen.rows = e.rows ?? screen.rows; screen.blits += 1 }
+    if ('cells' in e) {
+      screen.cells = decode(e.cells)
+      screen.rows = e.rows ?? screen.rows
+      screen.blits += 1
+    }
     return { value: {} }
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -68,48 +97,72 @@ for (const id of SCENES) {
   const reel = book.reels.get(id)?.open()
   if (reel === undefined) throw new Error(`no clip ${id}`)
   const shots: Uint32Array[] = []
-  for (let f = 0; f < reel.clip.n; f += 1) { if (f % 6 === 0) shots.push(reel.cells.slice()); reel.next() }
+  for (let f = 0; f < reel.clip.n; f += 1) {
+    if (f % 6 === 0) shots.push(reel.cells.slice())
+    reel.next()
+  }
   album.set(id, shots)
 }
 function placeOf(cells: Uint32Array) {
-  let best = '', top = 0
+  let best = '',
+    top = 0
   for (const [id, shots] of album) {
     const from = book.startOf(book.reels.get(id))
     for (const shot of shots) {
-      let same = 0, all = 0
-      for (let r = 0; r < 7; r += 1) for (let c = 0; c < COLUMNS; c += 1) {
-        const p = (r * (shot.length / 21) + c + from) * 3, o = (r * COLUMNS + c) * 3
-        if (shot[p] === 0x20 && shot[p + 2] === book.back) continue
-        all += 1
-        if (shot[p] === cells[o] && shot[p + 1] === cells[o + 1] && shot[p + 2] === cells[o + 2]) same += 1
+      let same = 0,
+        all = 0
+      for (let r = 0; r < 7; r += 1)
+        for (let c = 0; c < COLUMNS; c += 1) {
+          const p = (r * (shot.length / 21) + c + from) * 3,
+            o = (r * COLUMNS + c) * 3
+          if (shot[p] === 0x20 && shot[p + 2] === book.back) continue
+          all += 1
+          if (shot[p] === cells[o] && shot[p + 1] === cells[o + 1] && shot[p + 2] === cells[o + 2]) same += 1
+        }
+      if (same / all > top) {
+        top = same / all
+        best = id
       }
-      if (same / all > top) { top = same / all; best = id }
     }
   }
   return best
 }
 const start = ($: $T, text = 'go') => $.turn.start({ text, turnId: 't' })
 const finish = ($: $T, answer = 'Done.') => $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' })
-const use = ($: $T, tool: string, id: string, agentId?: string) => $.tool.check({ tool, input: {}, tool_use_id: id, ...(agentId ? { agentId } : {}) })
+const use = ($: $T, tool: string, id: string, agentId?: string) =>
+  $.tool.check({ tool, input: {}, tool_use_id: id, ...(agentId ? { agentId } : {}) })
 /** The tool is done: its result joins the conversation, which is the only word of it a mod gets in a real session. */
-const used = ($: $T, tool: string, id: string, failed = false, agentId?: string) => $.session.append({
-  message: { type: 'user', role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'x', ...(failed ? { is_error: true } : {}) }] },
-  door: 'tool-result', origin: { kind: 'tool', tool }, uuid: `r-${id}`, ...(agentId ? { agentId } : {}),
-})
+const used = ($: $T, tool: string, id: string, failed = false, agentId?: string) =>
+  $.session.append({
+    message: {
+      type: 'user',
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: id, content: 'x', ...(failed ? { is_error: true } : {}) }],
+    },
+    door: 'tool-result',
+    origin: { kind: 'tool', tool },
+    uuid: `r-${id}`,
+    ...(agentId ? { agentId } : {}),
+  })
 
-test('the strip: one legal seven-row raster, a click sheet under it, and no Button', async ($, on) => {
+test('the strip: one legal seven-row raster, a click sheet over it, and no Button', async ($, on) => {
   await begin($, on)
   const ui = await $.ui.mount(BAND)
-  const art = await ui.find({ key: 'valley' })
+  const art = await ui.find({ key: 'strip' })
   expect(art?.type).toBe('Raster')
   expect(art?.props.rows).toBe(7)
   expect(art?.props.columns).toBe(COLUMNS)
   expect(await ui.findAll({ type: 'Button' })).toHaveLength(0)
-  // the click sheet comes first, so the raster lies on top: under a sheet it is never repainted (2026-12-22, he stood frozen)
+  // under the picture the sheet never gets a click (0.6.0: he ignored every one), so it comes last
   const order = JSON.stringify((await ui.find({ type: 'Box' }))?.children)
   expect(order).toContain('touch')
-  expect(order.indexOf('touch')).toBeLessThan(order.indexOf('Raster'))
-  const cells = decode(String(art?.props.cells)), pairs = new Set<string>()
+  expect(order.indexOf('touch')).toBeGreaterThan(order.indexOf('Raster'))
+  // and it draws itself anew at the picture's pace, or the picture under it stands still (2026-12-22)
+  const sheet = JSON.stringify(await ui.drawn({ in: 'touch' }))
+  await ui.advance(200)
+  expect(JSON.stringify(await ui.drawn({ in: 'touch' }))).not.toBe(sheet)
+  const cells = decode(String(art?.props.cells)),
+    pairs = new Set<string>()
   expect(cells.length).toBe(COLUMNS * 7 * 3)
   for (let i = 0; i < cells.length; i += 3) {
     expect((cells[i] ?? 0) >= 0x20 && (cells[i] ?? 0) <= 0xffff).toBe(true)
@@ -126,7 +179,12 @@ test('each kind of work takes him to its own place, and a finished turn brings h
   const ui = await $.ui.mount(BAND)
   await clock.advance(200)
   await start($)
-  for (const [i, [tool, place]] of [['Read', 'search'], ['WebFetch', 'web'], ['Bash', 'forge'], ['Write', 'magic']].entries()) {
+  for (const [i, [tool, place]] of [
+    ['Read', 'search'],
+    ['WebFetch', 'web'],
+    ['Bash', 'forge'],
+    ['Write', 'magic'],
+  ].entries()) {
     await use($, tool ?? '', `c${i}`)
     await clock.advance(7000)
     expect(placeOf(screen.cells)).toBe(place)
@@ -154,7 +212,10 @@ test('a finished tool lets him go back to thinking, a failed one trips him, and 
   expect(placeOf(screen.cells)).toBe('forge')
   await used($, 'Edit', 'c2', true)
   let fell = false
-  for (let i = 0; i < 10; i += 1) { await clock.advance(500); fell ||= placeOf(screen.cells) === 'fail' }
+  for (let i = 0; i < 10; i += 1) {
+    await clock.advance(500)
+    fell ||= placeOf(screen.cells) === 'fail'
+  }
   expect(fell).toBe(true)
   await ui.unmount()
 })
@@ -186,11 +247,26 @@ test('helpers: their own tool calls are not his, and he waits at the cabin until
   const { clock, screen } = await begin($, on)
   const ui = await $.ui.mount(BAND)
   await start($)
-  await $.agent.spawn({ tool_use_id: 'c1', prompt: '', description: '', subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' }, parentModel: 'x', background: true, fork: false })
+  await $.agent.spawn({
+    tool_use_id: 'c1',
+    prompt: '',
+    description: '',
+    subagentType: 'Explore',
+    provider: { plugin: 'engine', tier: 'core' },
+    parentModel: 'x',
+    background: true,
+    fork: false,
+  })
   await use($, 'WebFetch', 'h1', 'a1')
   await clock.advance(12_000)
   expect(placeOf(screen.cells)).toBe('helpers')
-  await $.agent.report({ agentId: 'a1', subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' }, status: 'completed', text: '' })
+  await $.agent.report({
+    agentId: 'a1',
+    subagentType: 'Explore',
+    provider: { plugin: 'engine', tier: 'core' },
+    status: 'completed',
+    text: '',
+  })
   await finish($)
   await clock.advance(14_000)
   expect(placeOf(screen.cells)).toBe('camp4')
@@ -201,7 +277,16 @@ test("a workflow's agent sends no report: its last turn brings it home", LONG, a
   const { clock, screen } = await begin($, on)
   const ui = await $.ui.mount(BAND)
   await start($)
-  await $.agent.spawn({ tool_use_id: 'c1', prompt: '', description: '', subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' }, parentModel: 'x', background: true, fork: false })
+  await $.agent.spawn({
+    tool_use_id: 'c1',
+    prompt: '',
+    description: '',
+    subagentType: 'Explore',
+    provider: { plugin: 'engine', tier: 'core' },
+    parentModel: 'x',
+    background: true,
+    fork: false,
+  })
   await clock.advance(12_000)
   expect(placeOf(screen.cells)).toBe('helpers')
   await $.turn.complete({ answer: 'x', durationMs: 1, isAborted: false, turnId: 'h', reason: 'answer', agentId: 'a1' })
@@ -239,39 +324,75 @@ test('a bulb lit in another window counts here too', LONG, async ($, on) => {
 })
 
 // session.compact never reached the mod past Claude Code's own safety mod, so the scene never played (2026-12-23)
-test('packing the chat down: the spinner starts it, a chat with no size yet brings out the brick, stopping it does not', LONG, async ($, on) => {
-  const { clock, screen, box } = await begin($, on)
-  const ui = await $.ui.mount(BAND)
-  const says = async (message: string | null) => { await (await $.ui.mount({ plugin: 'clawd', component: 'Spinner', requestId: 'spin', surface: 'terminal', props: { word: 'Baking', message, suffix: '\u2026', mode: 'requesting' } })).unmount() }
-  const later = async () => { const seen = new Set<string>(); for (let i = 0; i < 12; i += 1) { await clock.advance(500); seen.add(placeOf(screen.cells)) } return seen }
-  await start($)
-  await says('Fixing the compact view')
-  expect((await later()).has('full')).toBe(false)
-  await says('Compacting conversation')
-  expect((await later()).has('full')).toBe(true)
-  await says(null)
-  expect((await later()).has('brick')).toBe(false)
-  await says('Compacting conversation')
-  await later()
-  box.tokens = undefined
-  await $.session.state({ status: 'idle' })
-  expect((await later()).has('brick')).toBe(true)
-  await ui.unmount()
-})
+test(
+  'packing the chat down: the spinner starts it, a chat with no size yet brings out the brick, stopping it does not',
+  LONG,
+  async ($, on) => {
+    const { clock, screen, box } = await begin($, on)
+    const ui = await $.ui.mount(BAND)
+    const says = async (message: string | null) => {
+      await (
+        await $.ui.mount({
+          plugin: 'clawd',
+          component: 'Spinner',
+          requestId: 'spin',
+          surface: 'terminal',
+          props: { word: 'Baking', message, suffix: '\u2026', mode: 'requesting' },
+        })
+      ).unmount()
+    }
+    const later = async () => {
+      const seen = new Set<string>()
+      for (let i = 0; i < 12; i += 1) {
+        await clock.advance(500)
+        seen.add(placeOf(screen.cells))
+      }
+      return seen
+    }
+    await start($)
+    await says('Fixing the compact view')
+    expect((await later()).has('full')).toBe(false)
+    await says('Compacting conversation')
+    expect((await later()).has('full')).toBe(true)
+    await says(null)
+    expect((await later()).has('brick')).toBe(false)
+    await says('Compacting conversation')
+    await later()
+    box.tokens = undefined
+    await $.session.state({ status: 'idle' })
+    expect((await later()).has('brick')).toBe(true)
+    await ui.unmount()
+  },
+)
 test('the ninth finished job opens the big run and closes it again; a draft in the box holds it back', LONG, async ($, on) => {
   const { clock, screen, box } = await begin($, on, { stored: { bulbs: 8 } })
   const ui = await $.ui.mount(BAND)
-  const rowsNow = async () => Number((await ui.find({ key: 'valley' }))?.props.rows)
-  const job = async (id: string) => { await start($); await use($, 'Edit', id); await clock.advance(500); await used($, 'Edit', id); await finish($) }
+  const rowsNow = async () => Number((await ui.find({ key: 'strip' }))?.props.rows)
+  const job = async (id: string) => {
+    await start($)
+    await use($, 'Edit', id)
+    await clock.advance(500)
+    await used($, 'Edit', id)
+    await finish($)
+  }
   await job('c1')
   let tallest = 0
-  for (let i = 0; i < 20; i += 1) { await clock.advance(1000); tallest = Math.max(tallest, await rowsNow()) }
+  for (let i = 0; i < 20; i += 1) {
+    await clock.advance(1000)
+    tallest = Math.max(tallest, await rowsNow())
+  }
   expect(tallest).toBe(24)
   expect(await rowsNow()).toBe(7)
-  for (let i = 2; i < 10; i += 1) { await job(`c${i}`); await clock.advance(1000) }
+  for (let i = 2; i < 10; i += 1) {
+    await job(`c${i}`)
+    await clock.advance(1000)
+  }
   box.text = 'half a thought'
   await job('c10')
-  for (let i = 0; i < 20; i += 1) { await clock.advance(1000); expect(await rowsNow()).toBe(7) }
+  for (let i = 0; i < 20; i += 1) {
+    await clock.advance(1000)
+    expect(await rowsNow()).toBe(7)
+  }
   expect(screen.asked).toBeGreaterThan(0)
   await ui.unmount()
 })
@@ -279,7 +400,11 @@ test('the ninth finished job opens the big run and closes it again; a draft in t
 test('a click on him makes him jump with a heart; a click beside him does nothing', LONG, async ($, on) => {
   const { clock, screen } = await begin($, on)
   const ui = await $.ui.mount(BAND)
-  const hearts = () => { let n = 0; for (let i = 0; i < screen.cells.length; i += 3) if (screen.cells[i] === 0x2665) n += 1; return n }
+  const hearts = () => {
+    let n = 0
+    for (let i = 0; i < screen.cells.length; i += 3) if (screen.cells[i] === 0x2665) n += 1
+    return n
+  }
   await clock.advance(500)
   const him = book.heroColumn()
   await ui.pointer({ type: 'down', x: him + 30, y: 4, button: 'left', in: 'touch' })
@@ -294,8 +419,16 @@ test('a click on him makes him jump with a heart; a click beside him does nothin
 test('he draws only as often as he needs: 7 a second at rest, 15 at work, half in a window you are not in', LONG, async ($, on) => {
   const { clock, screen } = await begin($, on) // drawing 30 a second everywhere spun up a laptop's fans (2026-12-22)
   const ui = await $.ui.mount(BAND)
-  const rate = async (settle: number) => { await clock.advance(settle); const from = screen.blits; await clock.advance(3000); return (screen.blits - from) / 3 }
-  const between = (n: number, low: number, high: number) => { expect(n).toBeGreaterThanOrEqual(low); expect(n).toBeLessThanOrEqual(high) }
+  const rate = async (settle: number) => {
+    await clock.advance(settle)
+    const from = screen.blits
+    await clock.advance(3000)
+    return (screen.blits - from) / 3
+  }
+  const between = (n: number, low: number, high: number) => {
+    expect(n).toBeGreaterThanOrEqual(low)
+    expect(n).toBeLessThanOrEqual(high)
+  }
   between(await rate(1000), 5, 7)
   await ui.setWindowFocused(false)
   between(await rate(1000), 3, 4.1)
@@ -330,7 +463,7 @@ test('/clawd hides him, stops the clock and is remembered; again brings him back
   const typed = { command: 'clawd', args: '' } as Parameters<typeof $.command.run>[0]
   expect((await $.command.run(typed)).text).toContain('hidden')
   await ui.redraw()
-  expect(await ui.find({ key: 'valley' })).toBeUndefined()
+  expect(await ui.find({ key: 'strip' })).toBeUndefined()
   const held = screen.blits
   await clock.advance(3000)
   expect(screen.blits).toBe(held)
@@ -342,7 +475,10 @@ test('/clawd hides him, stops the clock and is remembered; again brings him back
 })
 
 test('a survey, a short window or a narrow one gets its rows back', async ($, on) => {
-  on('ui.render', ($, e) => { const { Text } = $.ui.resolve(e); return <Text>engine</Text> })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
   await begin($, on)
   for (const props of [{ hasSurvey: true }, { maxRows: 6 }, { bodyColumns: 39 }]) {
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, ...props } })
@@ -351,9 +487,26 @@ test('a survey, a short window or a narrow one gets its rows back', async ($, on
   }
 })
 
-const QUESTIONS = [{ question: 'Which colour should the button be?', header: 'Colour', multiSelect: false, options: [{ label: 'Blue', description: 'Matches the header' }, { label: 'Orange', description: 'Matches the logo' }] }]
+const QUESTIONS = [
+  {
+    question: 'Which colour should the button be?',
+    header: 'Colour',
+    multiSelect: false,
+    options: [
+      { label: 'Blue', description: 'Matches the header' },
+      { label: 'Orange', description: 'Matches the logo' },
+    ],
+  },
+]
 const boxIn = (rows: number, columns: number = COLUMNS) =>
-  ({ plugin: 'clawd', component: 'AskUserQuestion', requestId: 'c9', surface: 'terminal', viewport: { columns, rows, isFullscreen: true }, props: { tool: 'AskUserQuestion', questions: QUESTIONS, tool_use_id: 'c9' } }) as const
+  ({
+    plugin: 'clawd',
+    component: 'AskUserQuestion',
+    requestId: 'c9',
+    surface: 'terminal',
+    viewport: { columns, rows, isFullscreen: true },
+    props: { tool: 'AskUserQuestion', questions: QUESTIONS, tool_use_id: 'c9' },
+  }) as const
 
 test('while the question box is open he waves above it, and goes back to work once it is answered', LONG, async ($, on) => {
   const { clock, screen } = await begin($, on)
@@ -365,7 +518,7 @@ test('while the question box is open he waves above it, and goes back to work on
   await use($, 'AskUserQuestion', 'c9')
   await band.unmount() // Claude Code draws no band while the box is open
   const box = await $.ui.mount(boxIn(44))
-  const raster = await box.find({ key: 'valley' })
+  const raster = await box.find({ key: 'strip' })
   expect(raster?.type).toBe('Raster')
   expect(raster?.props.rows).toBe(7) // 12 at most are allowed there
   await clock.advance(1000)
@@ -383,14 +536,15 @@ test('while the question box is open he waves above it, and goes back to work on
 
 test('he stays out of the question box where there is no room for him, or when he is hidden', async ($, on) => {
   await begin($, on)
-  for (const at of [boxIn(20), boxIn(44, 39)]) { // a short window, a narrow one
+  for (const at of [boxIn(20), boxIn(44, 39)]) {
+    // a short window, a narrow one
     const ui = await $.ui.mount(at)
-    expect(await ui.find({ key: 'valley' })).toBe(undefined)
+    expect(await ui.find({ key: 'strip' })).toBe(undefined)
     await ui.unmount()
   }
   await $.command.run({ command: 'clawd', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: COLUMNS } })
   const ui = await $.ui.mount(boxIn(44))
-  expect(await ui.find({ key: 'valley' })).toBe(undefined)
+  expect(await ui.find({ key: 'strip' })).toBe(undefined)
   await ui.unmount()
 })
 

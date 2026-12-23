@@ -13,8 +13,7 @@ const PX = 14
 const BLANK = pxRow(PX, () => false)
 const HEAD_PX = pxRow(PX, i => i >= 2 && i <= 11)
 const BODY_PX = HEAD_PX
-const eyesPx = (gaze: number, shut: boolean) =>
-  pxRow(PX, i => i >= 0 && i <= 13 && (shut || (i !== 4 + gaze && i !== 9 + gaze)))
+const eyesPx = (gaze: number, shut: boolean) => pxRow(PX, i => i >= 0 && i <= 13 && (shut || (i !== 4 + gaze && i !== 9 + gaze)))
 const LEGS_PX = pxRow(PX, i => [3, 5, 8, 10].includes(i))
 const STEP_PX = pxRow(PX, i => [2, 4, 9, 11].includes(i))
 
@@ -22,13 +21,29 @@ const cells = (rows: [dx: number, dy: number, glyphs: string, color: number][]):
   rows.flatMap(([dx, dy, glyphs, fg]) => [...glyphs].map((glyph, i) => ({ dx: dx + i, dy, glyph, fg, bg: DEFAULT })))
 // A peak 3 rows high and 6 wide, and a hill 2 rows high and 4 wide.
 const PEAK: Thing = {
-  cells: cells([[2, 2, '▟▙', CAP], [1, 1, '▟██▙', ROCK], [0, 0, '▟████▙', ROCK_LOW]]), // no snow streak down the face: as pixels it read as a rocket
-  width: 6, big: false, id: 'peak', green: 0,
+  cells: cells([
+    [2, 2, '▟▙', CAP],
+    [1, 1, '▟██▙', ROCK],
+    [0, 0, '▟████▙', ROCK_LOW],
+  ]), // no snow streak down the face: as pixels it read as a rocket
+  width: 6,
+  big: false,
+  id: 'peak',
+  green: 0,
 }
-const HILL: Thing = { cells: cells([[1, 1, '▟▙', CAP], [0, 0, '▟██▙', ROCK_LOW]]), width: 4, big: false, id: 'hill', green: 0 }
+const HILL: Thing = {
+  cells: cells([
+    [1, 1, '▟▙', CAP],
+    [0, 0, '▟██▙', ROCK_LOW],
+  ]),
+  width: 4,
+  big: false,
+  id: 'hill',
+  green: 0,
+}
 
 export const PEAKS: Look = {
-  ink: '#7cc4ff',
+  ink: 0x7cc4ff,
   width: 7,
   top: FEET - 1,
   // A crouch, then up to three rows, which clears a peak. He takes off 3 or 4 columns before a mountain.

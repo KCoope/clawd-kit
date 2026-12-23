@@ -51,15 +51,22 @@ elif [ -t 0 ]; then
   take "$answer"
 fi
 if [ "$colour" = blue ]; then theme="Clawd Blue"; tint="#0f1724"; else theme="Clawd"; tint="#211812"; fi
-# whole names, since clawd also matches clawd-peaks (GOTCHAS 16); the list is read first, so an
-# early grep exit can't cut claude off and fail the pipe
-has_market() { local l; l="$(claude plugin marketplace list 2>/dev/null)" || true; grep -Eq "^[[:space:]]*> $1\$" <<< "$l"; }
-has_plugin() { local l; l="$(claude plugin list 2>/dev/null)" || true; grep -Eq "^[[:space:]]*> $1@$1\$" <<< "$l"; }
+# whole names, since clawd also matches clawd-peaks (GOTCHAS 16), and as JSON, since the plain list looks different in
+# each terminal (GOTCHAS 34); the list is read first, so an early grep exit can't cut claude off and fail the pipe
+has_market() { local l; l="$(claude plugin marketplace list --json 2>/dev/null)" || true; grep -Eq "\"name\": *\"$1\"" <<< "$l"; }
+has_plugin() { local l; l="$(claude plugin list --json 2>/dev/null)" || true; grep -Eq "\"id\": *\"$1@$1\"" <<< "$l"; }
 
 # The blue Clawd of 0.5.0 and before comes out first: both would draw above the prompt and answer /clawd.
 if has_plugin clawd-peaks; then claude plugin uninstall clawd-peaks@clawd-peaks >/dev/null; fi
 if has_market clawd-peaks; then claude plugin marketplace remove clawd-peaks >/dev/null; fi
 rm -rf "${config:?}/mods/clawd-peaks"
+
+# A Clawd installed straight from GitHub comes out too: it has the same name, and it can't hold what was picked here.
+from_here() { local l; l="$(claude plugin marketplace list --json 2>/dev/null)" || true; grep -Eq '"path": *"[^"]*mods[\\/]+clawd"' <<< "$l"; }
+if has_market clawd && ! from_here; then
+  if has_plugin clawd; then claude plugin uninstall clawd@clawd >/dev/null; fi
+  claude plugin marketplace remove clawd >/dev/null
+fi
 
 # The mod installs from the config folder as a one-plugin marketplace.
 mkdir -p "$config/mods" "$config/themes"
@@ -74,8 +81,8 @@ fi
 if ! has_plugin clawd; then
   claude plugin install clawd@clawd
 fi
-cp "$here/clawd-theme.json" "$config/themes/clawd.json"
-cp "$here/clawd-blue-theme.json" "$config/themes/clawd-blue.json"
+cp "$here/clawd/looks/clawd.json" "$config/themes/clawd.json"
+cp "$here/clawd/looks/clawd-blue.json" "$config/themes/clawd-blue.json"
 
 # Window colour: a claude wrapper in the shell's start-up file. Old blocks come out of all three first.
 zrc="${ZDOTDIR:-$HOME}/.zshrc"
@@ -117,8 +124,8 @@ else
 function claude {
   local tint=0 night='@TINT@'
   case "$(sed -n 's/.*"theme"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" 2>/dev/null)" in
-    custom:clawd) night='#211812' ;;
-    custom:clawd-blue) night='#0f1724' ;;
+    custom:clawd|custom:clawd:clawd) night='#211812' ;;
+    custom:clawd-blue|custom:clawd:clawd-blue) night='#0f1724' ;;
   esac
   if [ -t 1 ] && [ -z "${TMUX:-}" ] && [ "${CLAWD_WINDOW:-}" != 0 ]; then
     if [ -n "${WT_SESSION:-}" ] || [ "${TERM_PROGRAM:-}" = vscode ] || [ "${CLAWD_WINDOW:-}" = 1 ]; then tint=1; fi
