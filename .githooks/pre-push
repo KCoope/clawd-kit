@@ -10,7 +10,8 @@ zero=0000000000000000000000000000000000000000
 while read -r _ local_sha _ remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
   if [ "$remote_sha" = "$zero" ]; then range="$local_sha"; else range="$remote_sha..$local_sha"; fi
-  git log -p "$range" | grep -nEi 'BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|[sr]k_live_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|postgres(ql)?://[^:@/ ]+:[^@/ ]+@' \
+  # keys have an exact case; read in any case, a letter run in the packed frames passes for one (2026-12-23)
+  git log -p "$range" | grep -nE 'BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|[sr]k_live_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|postgres(ql)?://[^:@/ ]+:[^@/ ]+@' \
     && fail "something in the pushed commits looks like a secret; treat it as burned and rotate it"
   git log --name-only --format= "$range" | grep -nE '(^|/)\.env($|\.)|\.csv$|CLAUDE\.md$|(^|/)MEMORY|\.(pem|key|jks|keystore)$' | grep -v '\.env\.example$' \
     && fail "a pushed commit carries a file that must never be committed"
