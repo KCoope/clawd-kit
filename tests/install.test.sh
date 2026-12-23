@@ -8,7 +8,7 @@ BASE="$(mktemp -d)"
 trap 'rm -rf "$BASE"' EXIT
 pass=0; fail=0
 RC=.bashrc; if [ "$(uname -s)" = Darwin ]; then RC=.bash_profile; fi # where bash looks, and so the installer writes
-ok() { if eval "$2"; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }
+ok() { if eval "$2"; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1${3:+ (got: $(eval "$3"))}"; fail=$((fail+1)); fi; }
 home() { local h="$BASE/$1"; mkdir -p "$h"; echo "$h"; }
 # Windows CLIs read USERPROFILE; cygpath is Git Bash only
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else echo "$1"; fi; }
@@ -115,10 +115,10 @@ sed -n '/^function claude {/,/^}/p' "$h/$RC" | sed 's/\[ -t 1 \]/true/; s/comman
 sed "s/tint=0 night='#0f1724'/tint=0 night='#211812'/" "$h/fn.sh" > "$h/fn-brown.sh" # the block of someone who picked orange
 gives() { # gives <theme or -> [VAR=x]...
   if [ "$1" = - ]; then rm -f "$h/.claude/look.json"; mkdir -p "$h/cfg"; rm -f "$h/cfg/settings.json"; else mkdir -p "$h/cfg"; printf '{"model":"x","theme":"%s"}\n' "$1" > "$h/cfg/settings.json"; fi; shift
-  env -u WT_SESSION -u TERM_PROGRAM -u CLAWD_WINDOW -u TMUX -u COLORTERM -u CLAWD_NIGHT CLAUDE_CONFIG_DIR="$h/cfg" "$@" bash -c ". '$h/${FN:-fn.sh}'; claude | tr -d '\033' | tr '\007' '\n' | grep '^\]11;\|^COLORTERM=\|^CLAWD_NIGHT=' | sort | tr '\n' ' '; echo \"after:\${COLORTERM:-}\${CLAWD_NIGHT:-}\""
+  env -u WT_SESSION -u TERM_PROGRAM -u CLAWD_WINDOW -u TMUX -u COLORTERM -u CLAWD_NIGHT CLAUDE_CONFIG_DIR="$h/cfg" "$@" bash -c ". '$h/${FN:-fn.sh}'; claude | tr -d '\033' | tr '\007' '\n' | grep '^[]]11;\|^COLORTERM=\|^CLAWD_NIGHT=' | LC_ALL=C sort | tr '\n' ' '; echo \"after:\${COLORTERM:-}\${CLAWD_NIGHT:-}\""
 }
 ok "block parses, with no marker left in it" 'bash -n "$h/$RC" && ! grep -q "@" "$h/fn.sh"'
-ok "Clawd theme: brown window, and he is told" '[ "$(gives custom:clawd WT_SESSION=x)" = "CLAWD_NIGHT=#211812 COLORTERM=truecolor ]11;#211812 after:" ]'
+ok "Clawd theme: brown window, and he is told" '[ "$(gives custom:clawd WT_SESSION=x)" = "CLAWD_NIGHT=#211812 COLORTERM=truecolor ]11;#211812 after:" ]' 'gives custom:clawd WT_SESSION=x'
 ok "Clawd Blue theme: navy window, and he is told" '! cmp -s "$h/fn.sh" "$h/fn-brown.sh" && [ "$(FN=fn-brown.sh gives custom:clawd-blue WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ]'
 ok "the one-line install's themes: the same two window colours" '[ "$(FN=fn-brown.sh gives custom:clawd:clawd-blue WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ] && [ "$(gives custom:clawd:clawd WT_SESSION=x)" = "CLAWD_NIGHT=#211812 COLORTERM=truecolor ]11;#211812 after:" ]'
 ok "another theme, or no settings yet: the colour picked here" '[ "$(gives dark WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ] && [ "$(gives - WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ]'
