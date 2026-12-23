@@ -397,6 +397,60 @@ test('the ninth finished job opens the big run and closes it again; a draft in t
   await ui.unmount()
 })
 
+test('a run cut off by a new turn is not lost: all nine stay lit, and it plays when the next one ends', LONG, async ($, on) => {
+  const shared = { bulbs: 8 as unknown }
+  const { clock } = await begin($, on, { shared })
+  const ui = await $.ui.mount(BAND)
+  const rowsNow = async () => Number((await ui.find({ key: 'strip' }))?.props.rows)
+  const job = async (id: string) => {
+    await start($)
+    await use($, 'Edit', id)
+    await clock.advance(500)
+    await used($, 'Edit', id)
+    await finish($)
+  }
+  await job('c1')
+  await clock.advance(3000) // the ninth bulb is lighting, and you send the next thing
+  await start($)
+  await clock.advance(2000)
+  expect(await rowsNow()).toBe(7)
+  expect(shared.bulbs).toBe(9)
+  await finish($)
+  let tallest = 0
+  for (let i = 0; i < 20; i += 1) {
+    await clock.advance(1000)
+    tallest = Math.max(tallest, await rowsNow())
+  }
+  expect(tallest).toBe(24)
+  expect(shared.bulbs).toBe(0)
+  await ui.unmount()
+})
+
+test('/clawd run plays the big run on the spot, or says why not, and leaves the count alone', LONG, async ($, on) => {
+  const shared = { bulbs: 3 as unknown }
+  const { clock } = await begin($, on, { shared })
+  const typed = { command: 'clawd', args: 'run' } as Parameters<typeof $.command.run>[0]
+  const low = await $.ui.mount({ ...BAND, props: { ...BAND.props, maxRows: 11 } })
+  expect((await $.command.run(typed)).text).toContain('6 lines taller')
+  await low.unmount()
+  const ui = await $.ui.mount(BAND)
+  const rowsNow = async () => Number((await ui.find({ key: 'strip' }))?.props.rows)
+  await start($)
+  expect((await $.command.run(typed)).text).toContain('working')
+  await finish($)
+  await clock.advance(3000)
+  expect((await $.command.run(typed)).text).toBe('Off he goes.')
+  let tallest = 0
+  for (let i = 0; i < 14; i += 1) {
+    await clock.advance(1000)
+    tallest = Math.max(tallest, await rowsNow())
+  }
+  expect(tallest).toBe(24)
+  expect(await rowsNow()).toBe(7)
+  expect(shared.bulbs).toBe(3)
+  await ui.unmount()
+})
+
 test('a click on him makes him jump with a heart; a click beside him does nothing', LONG, async ($, on) => {
   const { clock, screen } = await begin($, on)
   const ui = await $.ui.mount(BAND)

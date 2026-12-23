@@ -1,5 +1,7 @@
 /** How many rows the strip takes. */
 export const ROWS: number
+/** Rows the big run needs. */
+export const RUN_NEEDS: number
 export const RUN_ROWS: number
 export const LEAST_COLUMNS: number
 
@@ -46,6 +48,8 @@ export class Valley {
   usage(left: number): void
   typed(): void
   minding(): boolean
+  /** /clawd run: the big run now, or why not. */
+  runNow(): 'off' | 'busy' | 'short'
   press(): void
   hits(x: number, y: number): boolean
   wake(): void

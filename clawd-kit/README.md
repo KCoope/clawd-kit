@@ -39,6 +39,7 @@ Type these in Claude Code. Nothing needs installing again.
 | --- | --- |
 | The valley | `/clawd valley` |
 | The simple strip | `/clawd simple` |
+| The valley's snowboard run, right now | `/clawd run` |
 | Blue | `/theme`, then pick **Clawd Blue** |
 | Orange | `/theme`, then pick **Clawd** |
 | No Clawd, or Clawd back | `/clawd` |

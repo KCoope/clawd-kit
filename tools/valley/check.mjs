@@ -452,6 +452,16 @@ say(
   'typing during the big run closes it at once',
 );
 say(
+  run({ bulbs: 8, maxRows: 13 }, job, 20)[1].bulbs === 0 &&
+    run({ bulbs: 8 }, job, 30)[1].bulbs === 0 &&
+    run({ bulbs: 8 }, [...job, [11, p => p.turnStart()]], 20)[1].bulbs === 9,
+  'the string goes dark once the big run has played or has no room, not when it is cut off',
+);
+say(
+  run({ bulbs: 3 }, [[1, p => p.runNow()]], 20)[0] === 'camp4 run camp4' && run({ bulbs: 3 }, [[1, p => p.runNow()]], 20)[1].bulbs === 3,
+  'the big run plays when it is asked for, and the count stays where it was',
+);
+say(
   run(
     {},
     [...job, [2.5, p => p.wait(true)]].sort((a, b) => a[0] - b[0]),

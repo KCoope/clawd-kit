@@ -135,7 +135,7 @@ test('a wrong word changes nothing and says what there is', async ($, on) => {
   const { box } = await begin($, on)
   const ui = await $.ui.mount(BAND)
   expect(await clawd($, 'vally')).toBe(
-    'Run /clawd simple or /clawd valley to pick a strip, or /clawd alone to hide Clawd or bring him back.',
+    'Run /clawd simple or /clawd valley to pick a strip, /clawd run for the snowboard run, or /clawd alone to hide Clawd or bring him back.',
   )
   expect(await look(ui)).toBe('simple orange')
   expect(box.kept.has('strip')).toBe(false)

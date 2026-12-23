@@ -4,7 +4,7 @@ import { PEAKS } from './simple/peaks'
 import { pick } from './pick'
 import { ROWS as SIMPLE_ROWS, Simple, TICK_MS } from './simple/simple'
 import { TREES } from './simple/trees'
-import { LEAST_COLUMNS, ROWS, Valley } from './valley/valley.js'
+import { LEAST_COLUMNS, ROWS, RUN_NEEDS, Valley } from './valley/valley.js'
 
 // Clawd above the prompt, in two strips and two colours.
 // The simple strip (simple.ts) is drawn as it goes. The valley (valley.js) plays packed frames and decides which show is
@@ -130,8 +130,9 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'clawd',
-      description: 'Hide Clawd or bring him back, or pick his strip: /clawd simple, /clawd valley',
-      argumentHint: 'simple | valley',
+      description:
+        'Hide Clawd or bring him back, pick his strip (/clawd simple, /clawd valley), or send him down the mountain (/clawd run)',
+      argumentHint: 'simple | valley | run',
       immediate: true,
     })
     // the installer's block says which colour it gave the window, so the valley can let it show through
@@ -165,7 +166,12 @@ export const register: Register = on => {
         looked = now
         if (!(await $.session.usage()).context.tokens) packed(true)
       }
-      return valley === current() && valley.step(passed / 1000)
+      const moved = valley === current() && valley.step(passed / 1000)
+      if (bulbs === 9 && valley.bulbs === 0) {
+        bulbs = 0
+        await $.store.set('bulbs', 0) // only now has the big run been had
+      }
+      return moved
     }
     const tick = async () => {
       if (site === undefined) {
@@ -235,7 +241,22 @@ export const register: Register = on => {
             : 'The simple strip is up. Run /clawd valley for the valley.',
       }
     }
-    if (word !== '') return { text: 'Run /clawd simple or /clawd valley to pick a strip, or /clawd alone to hide Clawd or bring him back.' }
+    if (word === 'run') {
+      if (valley === undefined) return { text: 'The snowboard run is in the valley. Run /clawd valley first.' }
+      if (!(await read($, isOn))) return { text: 'Clawd is hidden. Run /clawd to bring him back first.' }
+      const answer = valley.runNow()
+      if (answer === 'busy') return { text: 'He is working. Run it again when Claude is done.' }
+      // the band gets half the window, so each row it is short of takes two
+      if (answer === 'short')
+        return {
+          text: `The snowboard run needs a taller window. Make this one ${(RUN_NEEDS - valley.maxRows) * 2} lines taller and try again.`,
+        }
+      return { text: 'Off he goes.' }
+    }
+    if (word !== '')
+      return {
+        text: 'Run /clawd simple or /clawd valley to pick a strip, /clawd run for the snowboard run, or /clawd alone to hide Clawd or bring him back.',
+      }
     const isUp = !(await read($, isOn))
     await update($, isOn, () => isUp)
     await $.store.set('isOn', isUp)
@@ -284,7 +305,7 @@ export const register: Register = on => {
     }
     if (e.agentId === undefined && strip === 'simple') void $.store.set('best', simple.best)
     if (e.agentId === undefined && valley !== undefined) {
-      const before = (valley.bulbs = Math.min(8, Math.max(0, Number((await $.store.get('bulbs')) ?? 0) || 0))) // another window may have lit some
+      const before = (valley.bulbs = Math.min(9, Math.max(0, Number((await $.store.get('bulbs')) ?? 0) || 0))) // another window may have lit some
       bulbs = valley.turnEnd({ ok: e.reason === 'answer', asks: e.reason === 'answer' && endsOnQuestion(e.answer) })
       if (bulbs !== before) await $.store.set('bulbs', bulbs)
     }

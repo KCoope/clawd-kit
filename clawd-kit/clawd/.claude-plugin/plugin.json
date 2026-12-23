@@ -1,6 +1,6 @@
 {
   "name": "clawd",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Clawd above the prompt, in orange or blue: a simple strip where he hops trees or mountains while Claude works, or a valley where he acts out what Claude is doing.",
   "author": { "name": "Studio CG" },
   "license": "MIT",

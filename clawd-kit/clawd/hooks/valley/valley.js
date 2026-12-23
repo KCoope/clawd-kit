@@ -36,6 +36,7 @@ export { ROWS }
 const PACKS = { orange, blue }
 
 export const RUN_ROWS = 24 // the big run opens it up to this
+const NINE = 9 // jobs to a big run; nine lit means the run is still owed
 export const RUN_NEEDS = 14 // rows the big run needs, or it is skipped; fullscreen mode gives a band about two fifths of the window
 export const LEAST_COLUMNS = 40
 const DUSK = 0x333344 // the mountains in one colour, and their snow
@@ -86,7 +87,7 @@ export class Valley {
     for (const [name, s] of Object.entries(sprites)) this.figures[name] = { ...s, frames: null }
     this.land = bytes(sprites.sky.land)
     this.now = 0
-    this.bulbs = clamp(Math.floor(bulbs) || 0, 0, 8)
+    this.bulbs = clamp(Math.floor(bulbs) || 0, 0, NINE)
     this.left = left
     this.maxRows = maxRows
     this.front = true
@@ -170,7 +171,8 @@ export class Valley {
     this.wake()
     if (this.reel.clip.place === 'camp' && !this.trip) this.cut('hello' + fireFor(this.left))
   }
-  /** The turn is over. A finished job lights a bulb; the ninth sets off the big run. Gives the bulbs now lit. */
+  /** The turn is over. A finished job lights a bulb; the ninth sets off the big run, and all nine stay lit until it has played: a new turn or a
+   *  key press right after used to cost the run and the nine jobs (2026-12-23). Gives the bulbs now lit. */
   turnEnd({ ok = true, asks = false } = {}) {
     const worked = this.did > 0
     this.working = false
@@ -179,18 +181,25 @@ export class Valley {
     this.queue = this.queue.filter(q => q === 'brick')
     this.wake()
     if (asks) this.askedAt = this.now
-    else if (ok && worked) {
-      this.bulbs++
+    else if (ok && (worked || this.bulbs === NINE)) {
+      this.bulbs = Math.min(NINE, this.bulbs + 1)
       this.queue.push('lights' + this.bulbs)
-      if (this.bulbs === 9) {
-        this.queue.push('run')
-        this.bulbs = 0
-      }
+      if (this.bulbs === NINE) this.queue.push('run')
     }
     return this.bulbs
   }
   wake() {
     this.quietAt = this.now
+  }
+  /** You asked for the big run: he sets off, or gives the reason he can't. */
+  runNow() {
+    if (this.working || this.waiting || this.packing) return 'busy'
+    if (this.maxRows < RUN_NEEDS) return 'short'
+    this.queue = ['run']
+    this.typedAt = -99
+    this.askedAt = -999
+    this.wake()
+    return 'off'
   }
   /** Back on screen after a menu or a question covered him: straight to what is going on now. */
   arrive() {
@@ -206,6 +215,10 @@ export class Valley {
   minding() {
     return this.queue.includes('run') || this.reel.clip.id === 'run'
   }
+  /** The run has played: the string is dark again. */
+  ran() {
+    if (this.bulbs === NINE) this.bulbs = 0
+  }
   /** Was that press on him? */
   hits(x, y) {
     return Math.abs(x - this.heroColumn()) <= 7 && y >= this.rows - 6
@@ -216,8 +229,10 @@ export class Valley {
   want() {
     if (this.waiting || this.now - this.askedAt < ASK_FOR) return 'needs'
     if (this.packing) return 'full'
-    while (this.queue[0] === 'run' && this.reel.clip.id !== 'run' && (this.maxRows < RUN_NEEDS || this.now - this.typedAt < 2))
+    while (this.queue[0] === 'run' && this.reel.clip.id !== 'run' && (this.maxRows < RUN_NEEDS || this.now - this.typedAt < 2)) {
       this.queue.shift()
+      if (this.maxRows < RUN_NEEDS) this.ran() // no room: skipped, or the ninth bulb would light again after every job
+    }
     if (this.queue.length) return this.queue[0]
     if (this.working && this.mood && (this.busy > 0 || this.now - this.moodAt < LINGER)) return this.mood
     if (this.helpers > 0 || this.minis.some(m => !m.out && (m.t !== null || this.reel.clip.id === 'helpers'))) return 'helpers' // the last one still has to walk home
@@ -227,6 +242,7 @@ export class Valley {
   choose() {
     const { clip, ended, frame } = this.reel
     const held = this.now - this.since
+    if (clip.id === 'run' && frame > clip.n * 0.7) this.ran() // down the hill and past the flip
     if (clip.id === 'run' && (this.now - this.typedAt < 0.2 || this.waiting || this.working)) {
       this.queue = this.queue.filter(q => q !== 'run')
       this.rows = ROWS

@@ -50,6 +50,7 @@ Type these in Claude Code. Nothing needs installing again.
 | --- | --- |
 | The valley | `/clawd valley` |
 | The simple strip | `/clawd simple` |
+| The snowboard run, right now | `/clawd run` |
 | Blue | `/theme`, then pick **Clawd Blue** |
 | Orange | `/theme`, then pick **Clawd** |
 | No Clawd, or Clawd back | `/clawd` |
@@ -166,10 +167,10 @@ Everything he does has a cause in your session.
 <td width="50%"><img src="docs/valley/orange/big-run.gif" width="100%" alt="Orange Clawd in a striped hat and goggles snowboarding down a mountain under northern lights, flipping towards you and landing"></td>
 <td width="50%"><img src="docs/valley/blue/big-run.gif" width="100%" alt="Blue Clawd in a striped hat and goggles snowboarding down a mountain under northern lights, flipping towards you and landing"></td>
 </tr>
-<tr><td colspan="2"><b>Nine jobs.</b> The ninth bulb starts the snowboard run, and then the string is dark again. The count carries over from one session to the next.</td></tr>
+<tr><td colspan="2"><b>Nine jobs.</b> The ninth bulb starts the snowboard run, and then the string is dark again. The count carries over from one session to the next. To see it now, type <code>/clawd run</code>.</td></tr>
 </table>
 
-The run never plays over your typing: start a prompt and he makes way. It also needs room, about 40 rows of window in fullscreen mode (`/tui fullscreen`), and is skipped in a smaller one.
+The run never plays over your typing: start a prompt and he makes way, then sets off again the next time Claude finishes. It also needs room, about 40 rows of window in fullscreen mode (`/tui fullscreen`), and is skipped in a smaller one.
 
 ## What he needs, and what he looks at
 
