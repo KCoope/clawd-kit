@@ -1,0 +1,6 @@
+{
+  "name": "clawd",
+  "description": "Clawd above the prompt in Claude Code. An unofficial fan mod.",
+  "owner": { "name": "Studio CG" },
+  "plugins": [{ "name": "clawd", "source": "./clawd-kit/clawd", "themes": "./looks/" }]
+}

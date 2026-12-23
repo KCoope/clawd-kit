@@ -16,7 +16,29 @@ Clawd, Claude Code's mascot, lives in the snow above your prompt. He comes in or
 <tr><td colspan="2"><b>The valley.</b> He acts out what Claude is doing. Here it's searching your files.</td></tr>
 </table>
 
-**To install it,** download [`clawd-kit.zip`](https://github.com/KCoope/clawd-kit/releases/latest/download/clawd-kit.zip), unzip it and follow the README inside. It covers Mac, Windows and Linux. The installer asks for a colour and a strip, puts Clawd and his themes in your Claude Code folder, and adds a short `claude` function to your shell's startup file, which colours the window. The uninstaller takes all of it back out.
+## Install
+
+Type this in Claude Code:
+
+```
+/plugin install clawd --marketplace KCoope/clawd-kit
+```
+
+It asks twice: press `y` to add it, then Enter for **Install for you**. He's there right away.
+
+- **His colour:** run `/theme` and pick **Clawd** for orange or **Clawd Blue** for blue.
+- **His strip:** he starts with the simple one. `/clawd valley` swaps it.
+
+Rather have Claude do it? Tell it to run `claude plugin install clawd --marketplace KCoope/clawd-kit`, then start Claude Code again.
+
+**Want the whole window to turn brown or navy too?** A plugin can't do that, so it takes the zip: download [`clawd-kit.zip`](https://github.com/KCoope/clawd-kit/releases/latest/download/clawd-kit.zip), unzip it and follow the README inside. Its installer asks for a colour and a strip, and adds a short `claude` function to your shell's startup file, which colours the window. If you already used the line above, the installer takes over from it, so you never have two of him.
+
+| To | Installed with the line | Installed from the zip |
+| --- | --- | --- |
+| Get a newer Clawd | `claude plugin marketplace update clawd`, then `claude plugin update clawd@clawd` | Download the new zip and run its installer; your picks stay |
+| Take him out | `claude plugin uninstall clawd@clawd`, then `claude plugin marketplace remove clawd` | Run the uninstaller; it takes all of it back out |
+
+He runs wherever Claude Code runs in a terminal: Windows, Mac and Linux. In VS Code, open Claude Code in the terminal to see him; the extension's chat panel has no room for him.
 
 Unofficial fan mod, not made or endorsed by Anthropic. Clawd is Anthropic's character. The code is MIT (see `LICENSE`); the character isn't covered.
 
@@ -35,7 +57,7 @@ Type these in Claude Code. Nothing needs installing again.
 - He changes right away, even while Claude is working, and your pick is remembered.
 - Any strip goes with any colour. The colour is Claude Code's own theme, so the text and highlights change along with him.
 - In Windows Terminal and the VS Code terminal the window itself turns brown or navy to match. It takes that colour when `claude` starts, so after a new theme it follows the next time you open Claude Code.
-- On another theme, he keeps the colour you gave the installer. Run it again to change that, with just the word: `bash install.sh blue`.
+- On another theme, he's orange, or the colour you gave the zip's installer. Run that again to change it, with just the word: `bash install.sh blue`.
 - Two Claude Code installs, each with its own `CLAUDE_CONFIG_DIR`? Each keeps its own picks, so one can be the blue valley and the other plain orange.
 
 ## The simple strip
@@ -167,16 +189,20 @@ git config core.hooksPath .githooks
 | Path | Holds |
 | --- | --- |
 | `clawd-kit/` | Everything that ships: the mod, its two themes, `install.sh` and `install.ps1`, their uninstallers, and the install README |
-| `clawd-kit/clawd/` | The mod. `hooks/register.tsx` follows the session and draws the strip you picked. `simple.ts` is the simple strip, with `trees.ts` for orange and `peaks.ts` for blue. `valley.js` picks the valley's scene and plays it from the frames in `clips/orange/` and `clips/blue/`, drawn ahead of time. `pick.ts` holds what the installer was told |
-| `tests/` | The installers' tests, each run in throwaway homes |
+| `clawd-kit/clawd/hooks/` | The mod. `register.tsx` follows the session and draws the strip you picked, `touch.tsx` says where you clicked, and `pick.ts` holds what the installer was told |
+| `clawd-kit/clawd/hooks/simple/` | The simple strip, with `trees.ts` for orange and `peaks.ts` for blue |
+| `clawd-kit/clawd/hooks/valley/` | The valley. `valley.js` picks the scene and plays it, `reel.js` unpacks the frames in `clips/`, and `cells.js` and `palette.js` do the sums with cells and colours |
+| `clawd-kit/clawd/looks/` | The two themes, Clawd and Clawd Blue |
+| `.claude-plugin/` | What makes the one-line install work: it points Claude Code at the mod and its themes |
+| `tests/` | The installers' tests, each run in throwaway homes, and one real session on Mac and Linux |
 | `tools/make-zip.py` | Builds `clawd-kit.zip`, and with `--check` checks what goes into it |
-| `tools/valley/` | The valley's art as code. `node tools/valley/bake.mjs` draws every scene in both colours into `hooks/clips/`, or name the scenes or the colour that changed. `check.mjs` holds the frames to what a terminal can show, compares a few with the drawings, and plays a session through |
+| `tools/valley/` | The valley's art as code, drawn ahead of time. Its own README goes through the steps |
 | `tools/make-pictures.py` | Draws the pictures in `docs/` from the mod's own frames (needs Pillow, and Node for the valley's) |
 | `check` | Every check, cheapest first; the pre-push hook runs it |
 | `GOTCHAS.md` | Known traps, numbered; read before changing the mod or the installers |
 | `docs/` | The README's pictures |
 
-- `./check` runs everything: syntax, the zip's files, `claude plugin validate` and the mod's tests, the valley's frames in both colours, and both installer suites (the PowerShell one where `powershell.exe` exists). About six minutes.
+- `./check` runs everything: syntax, the zip's files, `claude plugin validate` and the mod's tests, the valley's frames in both colours, both installer suites (the PowerShell one where `powershell.exe` exists), and on Mac and Linux a real Claude Code session with him in it. About four minutes. GitHub runs it on a Mac, Linux and Windows after every push.
 - A change to the mod or the installers comes with a test that fails without it.
 
 ## A release
@@ -184,6 +210,6 @@ git config core.hooksPath .githooks
 1. Raise `version` in `clawd-kit/clawd/.claude-plugin/plugin.json`; that is the kit's version.
 2. If he looks different, run `python3 tools/make-pictures.py` (add `simple` or `valley` for only those) and look at what it drew.
 3. `./check`, then `python3 tools/make-zip.py` (`python` on Windows).
-4. Commit, push, and attach `clawd-kit.zip` to a release tagged `v<version>`.
+4. Commit, push, wait for GitHub's three machines, and attach `clawd-kit.zip` to a release tagged `v<version>`. People on the one-line install get the version on `master` as soon as it is pushed.
 
 Running the installer over an earlier version upgrades it in place.
