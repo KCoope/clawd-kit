@@ -47,7 +47,7 @@ with open(os.path.join(config, ".claude.json"), "w") as fh:
     json.dump({"hasCompletedOnboarding": True, "customApiKeyResponses": {"approved": [KEY[-20:]], "rejected": []},
                "projects": {work: {"hasTrustDialogAccepted": True}}}, fh)
 with open(os.path.join(config, "settings.json"), "w") as fh:
-    json.dump({"theme": "custom:clawd:clawd-blue"}, fh)
+    json.dump({"theme": "custom:clawd:clawd-blue", "tui": "fullscreen"}, fh)  # clicks need fullscreen mode
 env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC", "CLAWD")) and k not in ("TMUX", "TERM_PROGRAM", "CI")}
 env.update(HOME=home, CLAUDE_CONFIG_DIR=config, ANTHROPIC_API_KEY=KEY, ANTHROPIC_BASE_URL="http://127.0.0.1:9",
            TERM="xterm-256color", COLORTERM="truecolor")
@@ -66,7 +66,7 @@ try:
     def watch(seconds):
         raw, end = b"", time.time() + seconds
         while time.time() < end:
-            if select.select([screen], [], [], 0.2)[0]:
+            if select.select([screen], [], [], min(0.2, seconds))[0]:
                 try:
                     raw += os.read(screen, 65536)
                 except OSError:
@@ -74,9 +74,9 @@ try:
         return raw
 
     simple = watch(14)
-    # he wanders, so click along the rows he may stand on: a click he feels sends up a heart
-    for row in range(26, 36, 2):
-        for column in range(4, 88, 7):
+    # he wanders, so click all along where he may stand, closer together than he is wide: one he feels sends up a heart
+    for row in range(28, 36, 2):
+        for column in range(4, 78, 4):
             os.write(screen, b"\x1b[<0;%d;%dM" % (column, row))
             os.write(screen, b"\x1b[<0;%d;%dm" % (column, row))
             simple += watch(0.05)
@@ -90,7 +90,7 @@ try:
     s, v = colours(simple), colours(valley)
     ok("he is above the prompt in a real session", b"[-]" in simple)
     ok("blue, as the theme says", blue(s) > 0, "%d blue cells" % blue(s))
-    ok("a click on him sends up a heart", "\u2665".encode() in simple)
+    ok("a click on him sends up a heart", "\u2665".encode() in simple, "" if re.search(rb"\x1b\[\?100[023]", simple) else "Claude Code never asked for the mouse")
     ok("and he keeps moving", len(still) > 200, "%d bytes in two seconds" % len(still))
     ok("/clawd valley brings the valley", len(v) > 60, "%d colours on screen" % len(v))
     if failed:
