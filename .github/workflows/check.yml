@@ -1,0 +1,25 @@
+# Every check on a real Mac, a real Linux machine and Windows, which one PC can't do.
+# Its token can only read, and it is given no secret.
+name: check
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the upgrade test installs an older version from the history
+          persist-credentials: false
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - run: ./check
+        shell: bash

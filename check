@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every check; the pre-push hook runs it too. About six minutes.
+# Every check; the pre-push hook runs it too, and GitHub on a Mac, Linux and Windows. About four minutes.
 set -e
 cd "$(dirname "$0")"
 # First Python 3 that runs: a Mac has only python3, and on Windows it can be a Store stub (GOTCHAS 10)
@@ -11,15 +11,26 @@ done
 if [ -f CLAUDE.md ]; then "$PY" tools/docmap.py; fi                                   # local notes map, 0.1 s
 for f in clawd-kit/install.sh clawd-kit/uninstall.sh tests/install.test.sh; do bash -n "$f"; done  # parse, 0.1 s
 "$PY" tools/make-zip.py --check                            # line endings, ASCII, local paths, 0.1 s
-claude plugin validate clawd-kit/clawd > /dev/null         # engine load refusals (stored $, untyped state), 0.7 s
-claude plugin test clawd-kit/clawd                         # the mod, 18 s
-if command -v node > /dev/null 2>&1; then                  # the valley's frames, colours and scene changes, 8 s a colour
-  for colour in orange blue; do node tools/valley/check.mjs "$colour" > /dev/null || { node tools/valley/check.mjs "$colour" | grep FAIL; exit 1; }; done
-else echo "check: SKIP the valley's frames (no node here)"; fi
-bash tests/install.test.sh                                 # installers in throwaway homes, 1.5 min
-if command -v powershell.exe > /dev/null 2>&1; then
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/install.test.ps1  # 1.5 min
-else
-  echo "check: SKIP the PowerShell suite (no powershell.exe here)"
-fi
+for p in . clawd-kit/clawd; do claude plugin validate "$p" > /dev/null; done  # the one-line install, and engine load refusals, 1.5 s
+
+# The slow ones go two at a time: the Windows installer beside everything else. Each says its piece when it is done.
+out="$(mktemp)"; trap 'rm -f "$out"' EXIT
+windows() {                                                # installer in throwaway homes, 1.5 min
+  if command -v powershell.exe > /dev/null 2>&1; then
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/install.test.ps1
+  else echo "check: SKIP the PowerShell suite (no powershell.exe here)"; fi
+}
+windows > "$out" 2>&1 & beside=$!
+rest() {
+  claude plugin test clawd-kit/clawd || return 1           # the mod, 18 s
+  if command -v node > /dev/null 2>&1; then                # the valley's frames, colours and scene changes, 8 s a colour
+    for colour in orange blue; do node tools/valley/check.mjs "$colour" > /dev/null || { node tools/valley/check.mjs "$colour" | grep FAIL; return 1; }; done
+  else echo "check: SKIP the valley's frames (no node here)"; fi
+  bash tests/install.test.sh || return 1                   # installers in throwaway homes, 1.5 min
+  "$PY" tests/session.test.py                              # him in a real session, Mac and Linux, 30 s
+}
+bad=0; rest || bad=1
+wait "$beside" || bad=1
+cat "$out"
+[ "$bad" = 0 ] || { echo "check: FAILED" >&2; exit 1; }
 echo "check: all passed"
