@@ -86,7 +86,7 @@ function camp(level, asleep = false) {
         clawd(S, { x: cx, y: FLOOR - up, st, eyes: 'happy', armL: 0.6, armR: 0.6 });
       } else if (level === 0)
         clawd(S, {
-          x: cx + (Math.floor(t * 15) % 2 && t % 2 < 1.3 ? 2 : 0),
+          x: cx + (Math.floor(t * 15) % 2 && t % 2 < 1.3 ? 4 : 0), // half a cell: crouched, he straddles two rows, and less can't be drawn
           slide: true,
           y: FLOOR,
           crouch: 1,

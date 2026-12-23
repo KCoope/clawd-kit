@@ -5,8 +5,8 @@ import { nightfall } from '../../../clawd-kit/clawd/hooks/valley/palette.js';
 
 // Clawd's body, its lit top and its shaded side, and his eyes and his cheeks: orange, or blue for the blue theme.
 export const COATS = {
-  orange: { O: [217, 119, 87], OL: [230, 137, 104], OD: [181, 90, 65], INK: [28, 19, 17], BLUSH: [236, 132, 112] },
-  blue: { O: [102, 178, 246], OL: [152, 210, 255], OD: [62, 122, 196], INK: [12, 18, 32], BLUSH: [240, 160, 204] },
+  orange: { O: [217, 119, 87], OL: [230, 137, 104], OD: [181, 90, 65], INK: [0, 0, 0], BLUSH: [236, 132, 112] },
+  blue: { O: [102, 178, 246], OL: [152, 210, 255], OD: [62, 122, 196], INK: [0, 0, 0], BLUSH: [240, 160, 204] },
 };
 export let { O, OL, OD, INK, BLUSH } = COATS.orange;
 /** Puts him and his night in one colour, for everything drawn after it. */
@@ -119,17 +119,28 @@ export function clawd(S, p) {
   const gy = look > 0.6 ? 8 : look < -0.6 ? -8 : 0;
   const ey = fine && !rot ? s8(T.y - 48 + d + gy) - T.y : -48 + d + gy;
   const X = mini ? [-24, 16] : [-20, 12];
+  // A cell can be cut at any eighth across or up, never both. A piece of an eye that doesn't fill its rows sits on half cells,
+  // or the sliver that spills into the next one comes out as a line the whole row tall (2026-12-23, his shiver).
+  const E = (a, b, w, h, c) => {
+    if (rot || mini) return R(a, b, w, h, c);
+    const [x0, x1] = [T.x + a * T.sx, T.x + (a + w) * T.sx];
+    const [y0, y1] = [T.y + b * T.sy, T.y + (b + h) * T.sy].sort((m, n) => m - n);
+    const on = (n, ...edges) => edges.every(v => v % n === 0);
+    if (on(16, y0, y1) || (!sliding && on(8, x0, x1))) return R(a, b, w, h, c);
+    const [left, top] = [s4(x0), s8(y0)];
+    S.rect({ x: left, y: top, sx: 1, sy: 1 }, 0, 0, Math.max(4, s4(x1 - x0)), Math.max(8, s8(y1) - top), c);
+  };
   if (!p.kit)
     for (const e of X) {
       const ex = e + gx;
-      if (eyes === 'open') R(ex, ey, 8, 16, INK);
-      else if (eyes === 'half') R(ex, ey + 8, 8, 8, INK);
+      if (eyes === 'open') E(ex, ey, 8, 16, INK);
+      else if (eyes === 'half') E(ex, ey + 8, 8, 8, INK);
       else if (eyes === 'cross') {
-        R(ex, ey + 4, 8, 12, INK);
-        R(e < 0 ? ex + 4 : ex, ey, 4, 8, OD);
+        E(ex, ey + 4, 8, 12, INK);
+        E(e < 0 ? ex + 4 : ex, ey, 4, 8, OD);
       } else if (eyes === 'wide') {
-        R(ex - 4, ey - 8, 16, 24, [250, 244, 236]);
-        R(ex, ey, 8, 8, INK);
+        E(ex - 4, ey - 8, 16, 24, [250, 244, 236]);
+        E(ex, ey, 8, 8, INK);
       } else if (eyes === 'shut') {
         const yy = T.y + (ey + 12) * T.sy;
         const xx = T.x + (ex - 4) * sc;
@@ -143,13 +154,13 @@ export function clawd(S, p) {
           INK,
         );
       } else if (eyes === 'happy') {
-        R(ex - 4, ey + 8, 4, 8, INK);
-        R(ex, ey, 8, 8, INK);
-        R(ex + 8, ey + 8, 4, 8, INK);
+        E(ex - 4, ey + 8, 4, 8, INK);
+        E(ex, ey, 8, 8, INK);
+        E(ex + 8, ey + 8, 4, 8, INK);
       } else if (eyes === 'x')
         ['#.#', '.#.', '#.#'].forEach((row, j) =>
           [...row].forEach((ch, i) => {
-            if (ch === '#') R(ex - 4 + (e > 0 ? 4 : 0) + i * 4, ey - 4 + j * 8, 4, 8, INK);
+            if (ch === '#') E(ex - 4 + (e > 0 ? 4 : 0) + i * 4, ey - 4 + j * 8, 4, 8, INK);
           }),
         );
     }

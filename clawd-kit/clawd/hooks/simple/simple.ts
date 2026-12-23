@@ -31,8 +31,9 @@ const BANG = '!'
 const BANG_TICKS = 8
 const BANG_COLOR = 0xffd27c
 const ZZZ = ['z', 'z', 'Z']
+const EYE = 0x000000 // as on the welcome screen; left as holes they showed the window through
 
-export type Part = { text: string; left: number }
+export type Part = { text: string; left: number; eyes: number[] } // eyes: the characters with one in them
 export type Pose = 'stand' | 'step' | 'tuck' | 'apex' | 'crouch'
 export type Eyes = 'open' | 'left' | 'right' | 'shut'
 export type Cell = { dx: number; dy: number; glyph: string; fg: number; bg: number } // dy: rows above FEET
@@ -60,16 +61,21 @@ export const rand = (lo: number, hi: number) => lo + Math.floor(Math.random() * 
 // Clawd as pixels, turned into quadrant glyphs (2 x 2 pixels a cell).
 export const GLYPH = ' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█'
 export const pxRow = (px: number, on: (i: number) => boolean) => Array.from({ length: px }, (_, i) => (on(i) ? '#' : '.')).join('')
+/** A row of his pixels with his eyes in it, at these two places. */
+export const withEyes = (row: string, ...at: number[]) => [...row].map((p, i) => (at.includes(i) ? 'o' : p)).join('')
+/** Rows of pixels, two to a cell each way: # his coat, o an eye, . nothing. All else in an eye's cell is his coat, so black can go behind it. */
 export function glyphRows(px: string[]): Part[] {
   const parts: Part[] = []
   for (let r = 0; r < px.length; r += 2) {
     let text = ''
+    const eyes: number[] = []
     for (let c = 0; c < (px[r]?.length ?? 0); c += 2) {
+      if (`${px[r]?.slice(c, c + 2)}${px[r + 1]?.slice(c, c + 2)}`.includes('o')) eyes.push(c / 2)
       const on = (y: number, x: number) => px[y]?.[x] === '#'
       text += GLYPH[(on(r, c) ? 1 : 0) | (on(r, c + 1) ? 2 : 0) | (on(r + 1, c) ? 4 : 0) | (on(r + 1, c + 1) ? 8 : 0)]
     }
     const left = text.length - text.trimStart().length
-    parts.push({ text: text.trim(), left })
+    parts.push({ text: text.trim(), left, eyes: eyes.map(c => c - left) })
   }
   return parts
 }
@@ -289,10 +295,10 @@ export class Simple {
   /** The strip as it goes on screen: the scene, and him laid over it. */
   draw(): Uint32Array {
     const words = this.scene()
-    for (const { x, y, text } of this.body())
+    for (const { x, y, text, eyes } of this.body())
       for (const [i, glyph] of [...text].entries()) {
         if (y < 0 || y >= ROWS || x + i < 0 || x + i >= this.width) continue
-        words.set([glyph.codePointAt(0) ?? 0x20, this.look.ink, DEFAULT], (y * this.width + x + i) * 3)
+        words.set([glyph.codePointAt(0) ?? 0x20, this.look.ink, eyes.includes(i) ? EYE : DEFAULT], (y * this.width + x + i) * 3)
       }
     return words
   }
@@ -304,7 +310,7 @@ export class Simple {
 
   /** His rows, where they are in the strip; a crouch or a jump's top leaves one empty. */
   private body() {
-    return this.clawd().map((part, r) => ({ x: this.x + part.left, y: this.look.top + r - this.lift(), text: part.text }))
+    return this.clawd().map(({ left, text, eyes }, r) => ({ x: this.x + left, y: this.look.top + r - this.lift(), text, eyes }))
   }
 
   /** Everything but him, three words a cell: glyph, colour, background. */

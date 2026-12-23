@@ -37,6 +37,19 @@ test('he stands whole in the snow: two rows, part of the picture, no Button', as
   await ui.unmount()
 })
 
+test('his eyes are black in every pose, wherever he looks, and the window never shows through them', async ($, on) => {
+  const { screen, mount } = await start($, on)
+  const ui = await mount(BAND)
+  expect(screen.eyes()).toBe(2)
+  await ui.unmount()
+  for (const pose of ['stand', 'step', 'tuck', 'apex', 'crouch'] as const)
+    for (const look of ['open', 'left', 'right', 'shut'] as const) {
+      const eyes = PEAKS.sprite(pose, look).flatMap(({ text, eyes: at }) => at.map(i => [...text][i] ?? ''))
+      expect(eyes).toHaveLength(look === 'shut' ? 0 : 2)
+      expect(eyes.every(g => '▛▜▙▟'.includes(g))).toBe(true) // the rest of the cell is his coat, or black would stick out of him
+    }
+})
+
 test('a click: he crouches, springs up three rows, and lands squashed', async ($, on) => {
   const { clock, screen, mount } = await start($, on)
   const ui = await mount(BAND)

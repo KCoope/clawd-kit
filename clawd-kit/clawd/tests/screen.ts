@@ -40,6 +40,15 @@ export class Screen {
     }
     return rows
   }
+  /** His black eyes: how many cells of him have black behind them, each all coat but for the one pixel that is the eye. */
+  eyes() {
+    return Array.from({ length: this.columns * 6 }, (_, i) => i).filter(
+      i =>
+        this.words[i * 3 + 1] === this.look.ink &&
+        this.words[i * 3 + 2] === 0 &&
+        '▛▜▙▟'.includes(String.fromCodePoint(this.words[i * 3] ?? 0)),
+    ).length
+  }
   /** Rows he is off the ground. With nothing on the ground row he is in the air, and his top row is there. */
   lift() {
     const rows = this.him()

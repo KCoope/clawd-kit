@@ -124,3 +124,12 @@ and the date. Number them; cite the number from the code that the trap touches.
     they never saw a Clawd that was already there, and v0.6.0 left a dead entry behind for the old blue one. The
     suites looked for `>` too, in Git Bash, and passed. Read the lists with `--json`; the suites now run as if in
     Windows Terminal. (2026-12-23)
+35. **An eye drawn as a hole, or in a near-night colour, looks see-through:** the simple Clawd's eyes were gaps in his
+    glyphs, so the window showed through them. The valley's were a dark brown or navy that the baker took for the
+    night and gave the terminal's own colour. His eyes are pure black, `#000000`, as on Claude Code's welcome screen,
+    and the step that clears the shadow round a small helper's feet leaves pure black alone. Keep any new dark detail
+    well away from the night colours, or pure black. (2026-12-23)
+36. **A terminal cell splits across or up, never both:** the bars thinner than half a cell are always the whole row
+    tall. Crouched, his eyes sit half in one row and half in the next, so a shiver of a quarter cell drew a tall black
+    line down one eye. Anything small that doesn't fill its rows moves by half cells; `check.mjs` looks for the line in
+    every frame. (2026-12-23)

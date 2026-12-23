@@ -29,7 +29,7 @@ const lens = (side, x, y) => {
   return y > 47 && u < 9 ? [226, 252, 255] : y < 43 ? [40, 164, 196] : [66, 206, 226];
 };
 const knit = (side, x, y) => (Math.floor((y - 74) / 7) % 2 ? CREAM[side] : null);
-const INK = [28, 19, 17];
+const INK = [0, 0, 0];
 const PARTS = [
   [-32, 16, -19, 32, 64, 19, SKIN],
   [32, 32, -8, 43, 47, 8, SKIN],

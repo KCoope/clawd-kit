@@ -86,6 +86,66 @@ for (const id of ['think', 'forge', 'brick']) {
   );
 }
 
+// His eyes are black, as on the welcome screen. They were a dark brown or navy that came out as the night itself, so he
+// looked see-through (2026-12-23).
+{
+  const v = new Valley({ colour: COLOUR, clear: true, shades: true, plain: true });
+  const inkless = [];
+  const eyed = cells => {
+    for (let i = 0; i < cells.length; i += 3) {
+      const [a, b] = [cells[i + 1], cells[i + 2]];
+      if ((a === 0 && COAT[COLOUR](b)) || (b === 0 && COAT[COLOUR](a))) return true;
+    }
+    return false;
+  };
+  for (const [id, reel] of v.reels) {
+    reel.open().rewind();
+    let seen = false;
+    for (let f = 0; f < reel.clip.n && !seen; f++) {
+      seen = eyed(reel.cells);
+      reel.next();
+    }
+    if (!seen) inkless.push(id);
+  }
+  const figures = Object.keys(v.figures).filter(name => name !== 'sky'); // the moon and the mountains, no Clawd
+  for (const name of figures) if (!v.frames(name).frames.some(eyed)) inkless.push(name);
+  const of = v.reels.size + figures.length;
+  say(
+    inkless.length === 0,
+    `his eyes are black in ${of - inkless.length} of ${of} scenes and figures${inkless.length ? ', not in ' + inkless.join(' ') : ''}`,
+  );
+}
+
+// No line grows out of his eyes. A sliver of a cell is always the whole row tall, so an eye that fills only half a row and
+// spills a little sideways got a tall black line down one side: shivering at the last of the fire, and after a fall (2026-12-23).
+{
+  const v = new Valley({ colour: COLOUR, clear: true, shades: true, plain: true });
+  const QUADS = [...' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█'].map(g => g.codePointAt(0));
+  const black = (cells, i, side) => {
+    const [g, ink, paper] = [cells[i], cells[i + 1], cells[i + 2]];
+    const mask = g >= 0x2589 && g <= 0x258f ? 5 : Math.max(0, QUADS.indexOf(g));
+    return (side < 0 ? [1, 4] : [2, 8]).every(bit => (mask & bit ? ink : paper) === 0); // that edge, top and bottom
+  };
+  const lined = {};
+  for (const [id, reel] of v.reels) {
+    reel.open().rewind();
+    for (let f = 0; f < reel.clip.n; f++) {
+      const c = reel.cells;
+      let line = false;
+      for (let i = 0; i < c.length && !line; i += 3) {
+        const [g, ink, paper] = [c[i], c[i + 1], c[i + 2]];
+        if (g < 0x2589 || g > 0x258f || g === 0x258c) continue;
+        if (paper === 0 && COAT[COLOUR](ink)) line = !black(c, i + 3, -1); // the black is on its right: it must go on there
+        if (ink === 0 && COAT[COLOUR](paper)) line = !black(c, i - 3, 1);
+      }
+      if (line) lined[id] = (lined[id] || 0) + 1;
+      reel.next();
+    }
+  }
+  const n = Object.values(lined).reduce((a, b) => a + b, 0);
+  say(n === 0, `no line beside his eyes${n ? ', but in ' + n + ' frames: ' + JSON.stringify(lined) : ''}`);
+}
+
 // Dots are only ever loose specks. A terminal's font bunches the dots of one cell together with a wide gap to the next, so a moon,
 // a fish or a mountain drawn in them fell apart on screen while our own pictures, which spaced them evenly, looked fine (2026-12-23).
 {

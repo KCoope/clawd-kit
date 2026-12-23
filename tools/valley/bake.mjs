@@ -141,7 +141,7 @@ function steady(frames, wait) {
 function pack(clip) {
   const shot = shoot(clip);
   const { rows, frames, pairs, loop } = shot;
-  const slim = thin([shot.plate, shot.seam || [], ...frames.map(f => f.keys)], rows > 7 ? 700 : 560);
+  const slim = thin([shot.plate, shot.seam || [], ...frames.map(f => f.keys)], rows > 7 ? 700 : 550);
   const plate = slim.lists[0];
   const seam = shot.seam && slim.lists[1];
   frames.forEach((f, i) => {
@@ -267,13 +267,14 @@ function sprites() {
         ),
       };
   });
-  // his shadow and other near-black round his feet would sit as dark specks on lit ground: let the ground through
+  // his shadow and other near-black round his feet would sit as dark specks on lit ground: let the ground through.
+  // His eyes are the only true black, and a helper's are down there too.
   for (const s of Object.values(list))
     for (const f of s.frames)
       for (let i = (s.rows - 2) * s.cols * 3; i < f.length; i += 3)
         for (const j of [1, 2]) {
           const v = f[i + j];
-          if (v < DEFAULT && (v >> 16) + ((v >> 8) & 255) + (v & 255) < 150) f[i + j] = DEFAULT;
+          if (v > 0 && v < DEFAULT && (v >> 16) + ((v >> 8) & 255) + (v & 255) < 150) f[i + j] = DEFAULT;
         }
   const S = new Scene(COLS, 7, { wing: WING, quiet: true });
   S.clear();

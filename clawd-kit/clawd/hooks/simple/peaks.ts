@@ -1,4 +1,4 @@
-import { DEFAULT, FEET, glyphRows, pxRow } from './simple'
+import { DEFAULT, FEET, glyphRows, pxRow, withEyes } from './simple'
 import type { Cell, Look, Thing } from './simple'
 
 // The blue look of the simple strip: a small Clawd hopping snow-capped mountains.
@@ -13,7 +13,8 @@ const PX = 14
 const BLANK = pxRow(PX, () => false)
 const HEAD_PX = pxRow(PX, i => i >= 2 && i <= 11)
 const BODY_PX = HEAD_PX
-const eyesPx = (gaze: number, shut: boolean) => pxRow(PX, i => i >= 0 && i <= 13 && (shut || (i !== 4 + gaze && i !== 9 + gaze)))
+const ARMS_PX = pxRow(PX, () => true)
+const eyesPx = (gaze: number, shut: boolean) => (shut ? ARMS_PX : withEyes(ARMS_PX, 4 + gaze, 9 + gaze))
 const LEGS_PX = pxRow(PX, i => [3, 5, 8, 10].includes(i))
 const STEP_PX = pxRow(PX, i => [2, 4, 9, 11].includes(i))
 

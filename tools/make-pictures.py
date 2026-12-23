@@ -23,10 +23,7 @@ FONTS = {  # first one found; text for ASCII, symbols for the snowflakes and hea
     "text": ["C:/Windows/Fonts/consola.ttf", "/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"],
     "symbols": ["C:/Windows/Fonts/seguisym.ttf", "/System/Library/Fonts/Apple Symbols.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
 }
-LOOKS = {
-    "orange": {"window": 0x211812, "sprite": 0xD97757},
-    "blue": {"window": 0x0F1724, "sprite": 0x7CC4FF},
-}
+WINDOWS = {"orange": 0x211812, "blue": 0x0F1724}
 
 # Each state is the strip itself, played again until a take shows what its caption says.
 RECORDER = """import { test } from 'claude-code/testing'
@@ -35,7 +32,7 @@ import { Simple } from '../hooks/simple/simple'
 import { TREES } from '../hooks/simple/trees'
 
 const COLUMNS = %(columns)d
-type Shot = { cells: number[]; rows: { top: number; left: number; text: string }[]; x: number; lift: number }
+type Shot = { cells: number[]; top: number; x: number; lift: number }
 const span = (shots: Shot[]) => Math.max(...shots.map(s => s.x)) - Math.min(...shots.map(s => s.x))
 const highest = (shots: Shot[]) => Math.max(...shots.map(s => s.lift))
 
@@ -50,14 +47,14 @@ test('record', { timeoutMs: 120_000 }, async () => {
       napping: { play: (s, film) => { for (let i = 0; i < 1995; i += 1) s.advance(); film(80) }, shows: shots => span(shots) === 0 && (shots[0]?.x ?? 0) > 12 && (shots[0]?.x ?? 0) < 45 },
       clicked: { play: (s, film) => { for (let i = 0; i < 30; i += 1) s.advance(); film(6); s.press(); film(18) }, shows: shots => span(shots) === 0 && highest(shots.slice(0, 5)) === 0 },
     }
-    const s_tall = (shots: Shot[]) => shots.some(s => (s.rows[0]?.top ?? 9) === 0)
+    const s_tall = (shots: Shot[]) => shots.some(s => s.top === 0)
     all[colour] = {}
     for (const [name, state] of Object.entries(states)) {
       for (let takes = 1; ; takes += 1) {
         if (takes > 600) throw new Error(`no take shows ${name}`)
         const strip = new Simple(look), shots: Shot[] = []
         strip.resize(COLUMNS)
-        const take = () => shots.push({ cells: [...strip.scene()], rows: strip.clawd().map((p, r) => ({ top: look.top + r - strip.lift(), left: strip.x + p.left, text: p.text })), x: strip.x, lift: strip.lift() })
+        const take = () => shots.push({ cells: [...strip.draw()], top: look.top - strip.lift(), x: strip.x, lift: strip.lift() })
         state.play(strip, ticks => { for (let i = 0; i < ticks; i += 1) { strip.advance(); take() } })
         if (!state.shows(shots)) continue
         all[colour][name] = shots
@@ -116,7 +113,7 @@ def cell(d, cx, cy, ch, fg, bg):
 
 
 def draw(frame, colour):
-    window, sprite = rgb(LOOKS[colour]["window"], None), rgb(LOOKS[colour]["sprite"], None)
+    window = rgb(WINDOWS[colour], None)
     img = Image.new("RGB", (COLUMNS * CW, ROWS * CH), window)
     d = ImageDraw.Draw(img)
     words = frame["cells"]
@@ -124,10 +121,6 @@ def draw(frame, colour):
         for cx in range(COLUMNS):
             i = (cy * COLUMNS + cx) * 3
             cell(d, cx, cy, chr(words[i]), rgb(words[i + 1], (0xEE, 0xEE, 0xEE)), rgb(words[i + 2], window))
-    for row in frame["rows"]:
-        for i, ch in enumerate(row["text"]):
-            if 0 <= row["top"] < ROWS:
-                cell(d, row["left"] + i, row["top"], ch, sprite, window)
     return img
 
 
@@ -145,7 +138,7 @@ def simple():
 def valley(states):
     script = os.path.join(ROOT, "tools", "valley", "record.mjs")
     known = subprocess.run(["node", script, "--list"], capture_output=True, encoding="utf-8", check=True).stdout.split()
-    for colour, state in ((c, s) for c in LOOKS for s in states or known):
+    for colour, state in ((c, s) for c in WINDOWS for s in states or known):
         folder = os.path.join(ROOT, "docs", "valley", colour)
         os.makedirs(folder, exist_ok=True)
         out = subprocess.run(["node", script, state, colour], capture_output=True, check=True).stdout

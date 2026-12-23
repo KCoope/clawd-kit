@@ -1,4 +1,4 @@
-import { DEFAULT, FEET, GLYPH, glyphRows, pxRow, rand } from './simple'
+import { DEFAULT, FEET, GLYPH, glyphRows, pxRow, rand, withEyes } from './simple'
 import type { Cell, Look, Thing } from './simple'
 
 // The orange look of the simple strip: Clawd hopping pines. Six trees, young ones with no trunk, a tall one in every
@@ -17,7 +17,7 @@ const BLANK = pxRow(PX, () => false)
 const HEAD_PX = pxRow(PX, i => i >= 3 && i <= 14)
 const ARMS_PX = pxRow(PX, i => i >= 1 && i <= 16)
 const BODY_PX = HEAD_PX
-const eyesPx = (gaze: number, shut: boolean) => pxRow(PX, i => i >= 3 && i <= 14 && (shut || (i !== 5 + gaze && i !== 12 + gaze)))
+const eyesPx = (gaze: number, shut: boolean) => (shut ? HEAD_PX : withEyes(HEAD_PX, 5 + gaze, 12 + gaze))
 const LEGS_PX = pxRow(PX, i => [4, 6, 11, 13].includes(i))
 const STEP_PX = pxRow(PX, i => [5, 7, 10, 12].includes(i))
 const TUCK_PX = pxRow(PX, i => [5, 6, 11, 12].includes(i)) // on the way up and down
