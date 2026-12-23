@@ -1,9 +1,9 @@
-# Removes what install.ps1 added: either Clawd, its marketplace, both themes and the window block.
+# Removes what install.ps1 added: Clawd, his marketplace, both themes and the window block.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1
 param([string]$DocumentsDir = [Environment]::GetFolderPath('MyDocuments'))
 
 $config = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
-foreach ($mod in 'clawd', 'clawd-peaks') {
+foreach ($mod in 'clawd', 'clawd-peaks') { # clawd-peaks: the blue one of 0.5.0 and before
   if (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue) {
     & claude plugin uninstall "$mod@$mod" 2>$null | Out-Null
     & claude plugin marketplace remove $mod 2>$null | Out-Null
@@ -23,14 +23,20 @@ foreach ($p in (Join-Path $DocumentsDir 'WindowsPowerShell\profile.ps1'), (Join-
   $text = $enc.GetString($b, $skipBytes, $b.Length - $skipBytes)
   if ($text -notmatch '# >>> clawd window colour') { continue }
   $out = New-Object System.Collections.Generic.List[string]
-  $skip = $false; $blank = 0
+  $skip = $false; $blank = 0; $above = 0; $held = New-Object System.Collections.Generic.List[string]
   foreach ($l in ($text -split "\r?\n")) {
-    if ($l -match '^# >>> clawd window colour') { $skip = $true; $blank = 0; continue }
-    if ($skip) { if ($l -match '^# <<< clawd window colour') { $skip = $false }; continue }
+    if ($l -match '^# >>> clawd window colour') {
+      if ($skip) { while ($above -gt 0) { $out.Add(''); $above-- }; $out.AddRange($held) } # no closing line: what followed is not ours
+      $skip = $true; $above = $blank; $blank = 0; $held.Clear(); $held.Add($l); continue
+    }
+    if ($skip) { $held.Add($l); if ($l -match '^# <<< clawd window colour') { $skip = $false }; continue }
     if ($l -eq '') { $blank++; continue }
     while ($blank -gt 0) { $out.Add(''); $blank-- }
     $out.Add($l)
   }
+  if ($skip) { while ($above -gt 0) { $out.Add(''); $above-- }; $out.AddRange($held) }
+  while ($blank -gt 0) { $out.Add(''); $blank-- }
+  if (@($out) -match '^# >>> clawd window colour') { Write-Host "$p still holds part of Clawd's window colour block. Its last line is missing, so what is left is yours to delete." }
   [IO.File]::WriteAllText($p, (($out -join "`r`n").TrimEnd("`r", "`n") + "`r`n"), $enc)
 }
 

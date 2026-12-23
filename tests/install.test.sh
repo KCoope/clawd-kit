@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh and uninstall.sh in throwaway homes. Needs claude on the PATH. About 1.5 minutes.
+# install.sh and uninstall.sh in throwaway homes. Needs claude on the PATH. About 2 minutes.
 #   bash tests/install.test.sh
 set -u
 KIT="$(cd "$(dirname "$0")/../clawd-kit" && pwd)"
@@ -15,8 +15,8 @@ run() { # run <home> <shell> <kit folder> <script> [extra env]; no terminal, so 
   local h="$1" sh="$2" kit="$3" s="$4"; shift 4
   in_home "$h" env SHELL="$sh" "$@" bash "$kit/$s" > "$h/out.txt" 2>&1 < /dev/null
 }
-pick() { # pick <home> <choice>: install.sh with bash, exit code in <home>/code
-  in_home "$1" env SHELL=/usr/bin/bash bash "$KIT/install.sh" "$2" > "$1/out.txt" 2>&1 < /dev/null; echo $? > "$1/code"
+pick() { # pick <home> <words>...: install.sh with bash, exit code in <home>/code
+  local h="$1"; shift; in_home "$h" env SHELL=/usr/bin/bash bash "$KIT/install.sh" "$@" > "$h/out.txt" 2>&1 < /dev/null; echo $? > "$h/code"
 }
 blocks() { cat "$1" 2>/dev/null | grep -c '>>> clawd window colour'; }
 has_plugin() { in_home "$1" claude plugin list 2>/dev/null | grep -q 'clawd@clawd'; }
@@ -27,14 +27,16 @@ clawds() { # the Clawd folders, plugins and marketplaces in a home, on one line
   m=$(in_home "$1" claude plugin marketplace list 2>/dev/null | sed -n 's/^  > \(clawd[a-z-]*\)$/\1/p' | sort | tr '\n' ' ')
   echo "mods: $(cd "$1/.claude/mods" 2>/dev/null && ls -d clawd* 2>/dev/null | tr '\n' ' ')| plugins: $p| markets: $m"
 }
-ORANGE='mods: clawd | plugins: clawd | markets: clawd '
-BLUE='mods: clawd-peaks | plugins: clawd-peaks | markets: clawd-peaks '
+ONE='mods: clawd | plugins: clawd | markets: clawd '
+picked() { sed -n "s/^export const pick: Pick = { strip: '\([a-z]*\)', colour: '\([a-z]*\)', since: \([0-9]*\) }$/\2 \1/p" "$1/.claude/mods/clawd/hooks/pick.ts"; }
+since() { sed -n 's/^export const pick.*since: \([0-9]*\) }$/\1/p' "$1/.claude/mods/clawd/hooks/pick.ts"; }
+is() { [ "$(cat "$1/code" 2>/dev/null || echo 0)" = 0 ] && ! grep -q Failed "$1/out.txt" && [ "$(clawds "$1")" = "$ONE" ] && [ "$(picked "$1")" = "$2" ] && [ "$(blocks "$1/.bashrc")" = 1 ]; }
 
 h=$(home fresh)
 run "$h" /usr/bin/bash "$KIT" install.sh
 ok "fresh bash: one block in .bashrc" '[ "$(blocks "$h/.bashrc")" = 1 ]'
 ok "fresh bash: .bashrc parses" 'bash -n "$h/.bashrc"'
-ok "fresh bash: orange mod, both themes and plugin in place, says to pick Clawd" '[ -f "$h/.claude/mods/clawd/hooks/register.tsx" ] && [ -f "$h/.claude/themes/clawd.json" ] && [ -f "$h/.claude/themes/clawd-blue.json" ] && [ "$(clawds "$h")" = "$ORANGE" ] && grep -q "pick Clawd\.$" "$h/out.txt"'
+ok "fresh bash: orange mod, both themes and plugin in place, says to pick Clawd" '[ -f "$h/.claude/mods/clawd/hooks/register.tsx" ] && [ -f "$h/.claude/themes/clawd.json" ] && [ -f "$h/.claude/themes/clawd-blue.json" ] && [ "$(clawds "$h")" = "$ONE" ] && grep -q "pick Clawd\.$" "$h/out.txt"'
 run "$h" /usr/bin/bash "$KIT" install.sh
 ok "rerun: still one block, one marketplace, one plugin" '[ "$(blocks "$h/.bashrc")" = 1 ] && [ "$(markets "$h")" = 1 ] && has_plugin "$h"'
 ok "rerun: no blank lines pile up" '[ "$(grep -c "^$" "$h/.bashrc")" -le 1 ]'
@@ -54,6 +56,17 @@ printf 'export KEEP=1\n\n# >>> clawd window colour (added by Clawd'"'"'s install
 run "$h" /usr/bin/bash "$KIT" install.sh
 ok "old-style block: replaced by one new block" '[ "$(blocks "$h/.bashrc")" = 1 ] && ! grep -q "local status" "$h/.bashrc" && grep -q "WT_SESSION" "$h/.bashrc"'
 ok "old-style block: their own lines kept" 'grep -q "^export KEEP=1$" "$h/.bashrc"'
+
+h=$(home half)
+printf 'export KEEP=1\n\n# >>> clawd window colour (half of it was deleted by hand)\nexport AFTER=1\n\nexport LAST=1\n' > "$h/.bashrc"
+run "$h" /usr/bin/bash "$KIT" install.sh
+run "$h" /usr/bin/bash "$KIT" install.sh
+ok "half-deleted block: everything after it is kept, with one whole block" 'grep -q "^export AFTER=1$" "$h/.bashrc" && grep -q "^export LAST=1$" "$h/.bashrc" && [ "$(grep -c "^# <<< clawd window colour" "$h/.bashrc")" = 1 ]'
+long="$(grep -c "" "$h/.bashrc")"; run "$h" /usr/bin/bash "$KIT" install.sh
+ok "half-deleted block: another rerun adds no line" '[ "$(grep -c "" "$h/.bashrc")" = "$long" ]'
+run "$h" /usr/bin/bash "$KIT" uninstall.sh
+ok "half-deleted block: uninstalling keeps it all too" 'grep -q "^export AFTER=1$" "$h/.bashrc" && grep -q "^export LAST=1$" "$h/.bashrc" && ! grep -q "^# <<< clawd window colour" "$h/.bashrc"'
+ok "half-deleted block: uninstalling says what is left" 'grep -q "still holds part of" "$h/out.txt"'
 
 h=$(home alias)
 printf "alias claude='claude --model opus'\n" > "$h/.bashrc"
@@ -75,31 +88,66 @@ mkdir -p "$h/bin"; printf '#!/bin/sh\necho Darwin\n' > "$h/bin/uname"; chmod +x 
 run "$h" /bin/bash "$KIT" install.sh PATH="$h/bin:$PATH"
 ok "Mac with bash: block in .bash_profile" '[ "$(blocks "$h/.bash_profile")" = 1 ] && [ ! -f "$h/.bashrc" ]'
 
-# the blue Clawd, and switching between them
-h=$(home blue)
+# his colour and his strip, in any order, and one at a time
+h=$(home picks)
 pick "$h" blue
-ok "blue: only the blue mod, plugin and marketplace" '[ "$(cat "$h/code")" = 0 ] && [ "$(clawds "$h")" = "$BLUE" ]'
-ok "blue: one navy block, both themes, says to pick Clawd Blue and how to switch" '[ "$(blocks "$h/.bashrc")" = 1 ] && grep -q "11;#0f1724" "$h/.bashrc" && grep -q "^# Navy while" "$h/.bashrc" && ! grep -q 211812 "$h/.bashrc" && [ -f "$h/.claude/themes/clawd.json" ] && grep -q "pick Clawd Blue\.$" "$h/out.txt" && grep -q "run: bash install.sh orange$" "$h/out.txt"'
-run "$h" /usr/bin/bash "$KIT" install.sh
-ok "blue, rerun with no choice: stays blue" 'grep -q "is installed" "$h/out.txt" && ! grep -q Failed "$h/out.txt" && [ "$(clawds "$h")" = "$BLUE" ] && grep -q "11;#0f1724" "$h/.bashrc" && [ "$(blocks "$h/.bashrc")" = 1 ]'
-pick "$h" orange
-ok "switch to orange: only orange left, brown block" '[ "$(cat "$h/code")" = 0 ] && [ "$(clawds "$h")" = "$ORANGE" ] && grep -q "11;#211812" "$h/.bashrc" && [ "$(blocks "$h/.bashrc")" = 1 ]'
-pick "$h" Blue
-ok "switch back, in capitals: only blue left" '[ "$(cat "$h/code")" = 0 ] && [ "$(clawds "$h")" = "$BLUE" ]'
-pick "$h" green
-ok "a word that is not orange or blue: stops, says so, changes nothing" '[ "$(cat "$h/code")" = 1 ] && grep -q "Pick orange or blue" "$h/out.txt" && [ "$(clawds "$h")" = "$BLUE" ]'
+ok "blue: blue with the simple strip, says to pick Clawd Blue and how to swap" 'is "$h" "blue simple" && grep -q "pick Clawd Blue\.$" "$h/out.txt" && grep -q "/clawd valley or /clawd simple" "$h/out.txt" && grep -q "/theme for the colour" "$h/out.txt"'
+ok "blue alone: an older /clawd pick still counts" '[ "$(since "$h")" = 0 ]'
+pick "$h" VALLEY
+ok "then the valley, in capitals: still blue, and newer than any /clawd pick" 'is "$h" "blue valley" && [ "$(since "$h")" -gt 1000000000 ]'
+was="$(since "$h")"; run "$h" /usr/bin/bash "$KIT" install.sh
+ok "a rerun with no word keeps both, and leaves a later /clawd pick alone" 'is "$h" "blue valley" && [ "$(since "$h")" = "$was" ]'
+pick "$h" simple orange
+ok "both at once, strip first" 'is "$h" "orange simple" && grep -q "pick Clawd\.$" "$h/out.txt"'
+echo "export const pick: Pick = { strip: 'valley' }" > "$h/.claude/mods/clawd/hooks/pick.ts"; run "$h" /usr/bin/bash "$KIT" install.sh
+ok "a pick file with parts missing: keeps what it names, the rest as the first time" 'is "$h" "orange valley" && [ "$(since "$h")" = 0 ]'
+pick "$h" "blue valley"
+ok "both in one pair of quotes" 'is "$h" "blue valley"'
+for bad in green "blue vally"; do
+  pick "$h" $bad
+  ok "a wrong word ($bad): stops, says so, changes nothing" '[ "$(cat "$h/code")" = 1 ] && grep -q "Pick orange or blue, and simple or valley" "$h/out.txt" && [ "$(picked "$h")" = "blue valley" ] && [ "$(clawds "$h")" = "$ONE" ]'
+done
+
+# what the block hands to Claude Code in each theme, and that none of it stays in the shell afterwards
+sed -n '/^function claude {/,/^}/p' "$h/.bashrc" | sed 's/\[ -t 1 \]/true/; s/command claude "\$@"/env/' > "$h/fn.sh"
+sed "s/tint=0 night='#0f1724'/tint=0 night='#211812'/" "$h/fn.sh" > "$h/fn-brown.sh" # the block of someone who picked orange
+gives() { # gives <theme or -> [VAR=x]...
+  if [ "$1" = - ]; then rm -f "$h/.claude/look.json"; mkdir -p "$h/cfg"; rm -f "$h/cfg/settings.json"; else mkdir -p "$h/cfg"; printf '{"model":"x","theme":"%s"}\n' "$1" > "$h/cfg/settings.json"; fi; shift
+  env -u WT_SESSION -u TERM_PROGRAM -u CLAWD_WINDOW -u TMUX -u COLORTERM -u CLAWD_NIGHT CLAUDE_CONFIG_DIR="$h/cfg" "$@" bash -c ". '$h/${FN:-fn.sh}'; claude | tr -d '\033' | tr '\007' '\n' | grep '^\]11;\|^COLORTERM=\|^CLAWD_NIGHT=' | sort | tr '\n' ' '; echo \"after:\${COLORTERM:-}\${CLAWD_NIGHT:-}\""
+}
+ok "block parses, with no marker left in it" 'bash -n "$h/.bashrc" && ! grep -q "@" "$h/fn.sh"'
+ok "Clawd theme: brown window, and he is told" '[ "$(gives custom:clawd WT_SESSION=x)" = "CLAWD_NIGHT=#211812 COLORTERM=truecolor ]11;#211812 after:" ]'
+ok "Clawd Blue theme: navy window, and he is told" '! cmp -s "$h/fn.sh" "$h/fn-brown.sh" && [ "$(FN=fn-brown.sh gives custom:clawd-blue WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ]'
+ok "another theme, or no settings yet: the colour picked here" '[ "$(gives dark WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ] && [ "$(gives - WT_SESSION=x)" = "CLAWD_NIGHT=#0f1724 COLORTERM=truecolor ]11;#0f1724 after:" ]'
+ok "Git Bash window: full colour, no window colour" '[ "$(gives custom:clawd TERM_PROGRAM=mintty)" = "COLORTERM=truecolor after:" ]'
+ok "Terminal.app and tmux: neither" '[ "$(gives custom:clawd TERM_PROGRAM=Apple_Terminal)" = "after:" ] && [ "$(gives custom:clawd WT_SESSION=x TMUX=1)" = "after:" ]'
+
+# from 0.5.0, where the blue Clawd was a mod of his own
+old="$BASE/old-kit"; mkdir -p "$old"
+if git -C "$KIT/.." archive v0.5.0 clawd-kit 2>/dev/null | tar -x -C "$old"; then
+  for was in orange blue; do
+    h=$(home "from-$was")
+    in_home "$h" env SHELL=/usr/bin/bash bash "$old/clawd-kit/install.sh" $was > "$h/out.txt" 2>&1 < /dev/null
+    had="$(clawds "$h")"; run "$h" /usr/bin/bash "$KIT" install.sh
+    ok "from 0.5.0 $was: stays $was, one mod, one new block" '[ "$had" != "mods: | plugins: | markets: " ] && is "$h" "$was simple" && grep -q CLAWD_NIGHT "$h/.bashrc"'
+  done
+else ok "the 0.5.0 kit is in the repo's history" false; fi
 
 # the question, with the terminal check forced on
 ask="$BASE/ask-kit"; cp -R "$KIT" "$ask"
-sed 's/\[ -z "\$choice" \] && \[ -t 0 \]/[ -z "$choice" ]/' "$KIT/install.sh" > "$ask/install.sh"
+sed 's/^elif \[ -t 0 \]; then/else/' "$KIT/install.sh" > "$ask/install.sh"
 answer() { printf '%s\n' "$2" | in_home "$1" env SHELL=/usr/bin/bash bash "$ask/install.sh" > "$1/out.txt" 2>&1; }
 h=$(home ask)
 answer "$h" ""
-ok "question: asked, and Enter the first time gives orange" 'grep -q "is installed" "$h/out.txt" && ! grep -q "\[ -t 0 \]" "$ask/install.sh" && grep -q "Which Clawd?" "$h/out.txt" && grep -q "press Enter for orange" "$h/out.txt" && [ "$(clawds "$h")" = "$ORANGE" ]'
-answer "$h" 2
-ok "question: 2 gives blue" 'grep -q "is installed" "$h/out.txt" && [ "$(clawds "$h")" = "$BLUE" ]'
-answer "$h" ""
-ok "question: Enter keeps the one installed" 'grep -q "is installed" "$h/out.txt" && grep -q "press Enter for blue" "$h/out.txt" && [ "$(clawds "$h")" = "$BLUE" ]'
+ok "questions: both asked, and Enter the first time gives orange and simple" '! grep -q "\[ -t 0 \]" "$ask/install.sh" && grep -q "Which colour?" "$h/out.txt" && grep -q "Enter for orange" "$h/out.txt" && grep -q "Which strip" "$h/out.txt" && grep -q "Enter for simple" "$h/out.txt" && is "$h" "orange simple"'
+answer "$h" "2
+2"
+ok "questions: 2 and 2 give the blue valley" 'is "$h" "blue valley"'
+answer "$h" "
+simple"
+ok "questions: Enter keeps the colour, and a word does as well as a number" 'grep -q "Enter for blue" "$h/out.txt" && grep -q "Enter for valley" "$h/out.txt" && is "$h" "blue simple"'
+answer "$h" "7"
+ok "questions: a wrong answer changes nothing" 'grep -q "Pick orange or blue" "$h/out.txt" && [ "$(picked "$h")" = "blue simple" ]'
 
 # when the wrapper tints, with the terminal check forced on
 h=$(home logic)
@@ -120,9 +168,9 @@ ok "uninstall: blocks, mod and both themes gone" '[ "$(blocks "$h/.zshrc")" = 0 
 ok "uninstall: plugin and marketplace gone" '! has_plugin "$h" && [ "$(markets "$h")" = 0 ]'
 run "$h" /bin/zsh "$KIT" uninstall.sh
 ok "uninstall twice: no error" 'grep -q "Clawd is gone" "$h/out.txt"'
-h=$BASE/blue
+h=$BASE/picks
 run "$h" /usr/bin/bash "$KIT" uninstall.sh
-ok "uninstall the blue one: no Clawd, theme or block left" '[ "$(clawds "$h")" = "mods: | plugins: | markets: " ] && [ ! -e "$h/.claude/themes/clawd-blue.json" ] && [ "$(blocks "$h/.bashrc")" = 0 ]'
+ok "uninstall the blue valley: no Clawd, theme or block left" '[ "$(clawds "$h")" = "mods: | plugins: | markets: " ] && [ ! -e "$h/.claude/themes/clawd-blue.json" ] && [ "$(blocks "$h/.bashrc")" = 0 ]'
 
 echo "install.sh: $pass passed, $fail failed"
 [ "$fail" = 0 ]

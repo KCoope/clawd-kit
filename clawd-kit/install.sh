@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Clawd for Claude Code on macOS, Linux, WSL and Git Bash. Safe to rerun.
-#   bash install.sh          asks which Clawd
-#   bash install.sh orange   the orange Clawd jumping trees
-#   bash install.sh blue     the small blue Clawd hopping mountains
+#   bash install.sh                asks for his colour and his strip
+#   bash install.sh blue valley    or name them: orange or blue, simple or valley. One word changes only that one.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -13,45 +12,67 @@ if ! command -v claude >/dev/null 2>&1; then
   exit 1
 fi
 
-# Which Clawd: the argument, else the answer, else the one installed now (orange the first time).
-current=orange
-if [ -d "$config/mods/clawd-peaks" ]; then current=blue; fi
-choice="${1:-}"
-if [ -z "$choice" ] && [ -t 0 ]; then
-  echo "Which Clawd?"
-  echo "  1  orange, jumping trees"
-  echo "  2  small and blue, hopping mountains"
-  printf 'Type 1 or 2, or press Enter for %s: ' "$current"
-  read -r choice || choice=""
+# His colour and his strip: the words given, else the answers, else what is installed now (orange and simple the first time).
+dest="$config/mods/clawd"
+colour=orange; strip=simple; since=0
+kept() { sed -n "s/^export const pick.*$1: '*\([a-z0-9]*\).*/\1/p" "$dest/hooks/pick.ts" 2>/dev/null || true; }
+if [ -f "$dest/hooks/pick.ts" ]; then
+  [ "$(kept colour)" != blue ] || colour=blue
+  [ "$(kept strip)" != valley ] || strip=valley
+  since="$(kept since)"; case "$since" in ''|*[!0-9]*) since=0 ;; esac
+elif [ -d "$config/mods/clawd-peaks" ]; then colour=blue; fi # the blue Clawd was a mod of his own before 0.6.0
+take() { # one word; `since` tells the mod that this strip is newer than one picked with /clawd
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+    orange) colour=orange ;;
+    blue) colour=blue ;;
+    simple) strip=simple; since="$(date +%s)" ;;
+    valley) strip=valley; since="$(date +%s)" ;;
+    '') ;;
+    *) echo "Pick orange or blue, and simple or valley, like this: bash install.sh blue valley" >&2; exit 1 ;;
+  esac
+}
+if [ $# -gt 0 ]; then
+  read -ra words <<< "$*"
+  for word in "${words[@]}"; do take "$word"; done
+elif [ -t 0 ]; then
+  echo "Which colour?"
+  echo "  1  orange"
+  echo "  2  blue"
+  printf 'Type 1 or 2, or press Enter for %s: ' "$colour"
+  read -r answer || answer=""
+  case "$answer" in 1) answer=orange ;; 2) answer=blue ;; esac
+  take "$answer"
+  echo "Which strip above your prompt?"
+  echo "  1  simple: he runs and jumps while Claude works"
+  echo "  2  valley: he acts out what Claude is doing"
+  printf 'Type 1 or 2, or press Enter for %s: ' "$strip"
+  read -r answer || answer=""
+  case "$answer" in 1) answer=simple ;; 2) answer=valley ;; esac
+  take "$answer"
 fi
-choice="$(printf '%s' "${choice:-$current}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-case "$choice" in
-  1|orange) mod=clawd; old=clawd-peaks; who="Clawd"; theme="Clawd"; shade="Brown"; tint="#211812"; other=blue ;;
-  2|blue) mod=clawd-peaks; old=clawd; who="The blue Clawd"; theme="Clawd Blue"; shade="Navy"; tint="#0f1724"; other=orange ;;
-  *) echo "Pick orange or blue, like this: bash install.sh blue" >&2; exit 1 ;;
-esac
-dest="$config/mods/$mod"
+if [ "$colour" = blue ]; then theme="Clawd Blue"; tint="#0f1724"; else theme="Clawd"; tint="#211812"; fi
 # whole names, since clawd also matches clawd-peaks (GOTCHAS 16); the list is read first, so an
 # early grep exit can't cut claude off and fail the pipe
 has_market() { local l; l="$(claude plugin marketplace list 2>/dev/null)" || true; grep -Eq "^[[:space:]]*> $1\$" <<< "$l"; }
 has_plugin() { local l; l="$(claude plugin list 2>/dev/null)" || true; grep -Eq "^[[:space:]]*> $1@$1\$" <<< "$l"; }
 
-# The other Clawd comes out first: both draw in the same band and answer /clawd.
-if has_plugin "$old"; then claude plugin uninstall "$old@$old" >/dev/null; fi
-if has_market "$old"; then claude plugin marketplace remove "$old" >/dev/null; fi
-rm -rf "$config/mods/$old"
+# The blue Clawd of 0.5.0 and before comes out first: both would draw above the prompt and answer /clawd.
+if has_plugin clawd-peaks; then claude plugin uninstall clawd-peaks@clawd-peaks >/dev/null; fi
+if has_market clawd-peaks; then claude plugin marketplace remove clawd-peaks >/dev/null; fi
+rm -rf "${config:?}/mods/clawd-peaks"
 
 # The mod installs from the config folder as a one-plugin marketplace.
 mkdir -p "$config/mods" "$config/themes"
-rm -rf "$dest"
-cp -R "$here/$mod" "$dest"
-if has_market "$mod"; then
-  claude plugin marketplace update "$mod"
+rm -rf "${dest:?}"
+cp -R "$here/clawd" "$dest"
+sed "s/^export const pick: Pick = .*/export const pick: Pick = { strip: '$strip', colour: '$colour', since: $since }/" "$here/clawd/hooks/pick.ts" > "$dest/hooks/pick.ts"
+if has_market clawd; then
+  claude plugin marketplace update clawd
 else
   claude plugin marketplace add "$dest"
 fi
-if ! has_plugin "$mod"; then
-  claude plugin install "$mod@$mod"
+if ! has_plugin clawd; then
+  claude plugin install clawd@clawd
 fi
 cp "$here/clawd-theme.json" "$config/themes/clawd.json"
 cp "$here/clawd-blue-theme.json" "$config/themes/clawd-blue.json"
@@ -66,13 +87,14 @@ esac
 
 strip_block() {
   [ -f "$1" ] && grep -q '>>> clawd window colour' "$1" || return 0
-  # drop the old block and the blank line above it
+  # drop the old block and the blank line above it; one with no closing line stays, as what follows is not ours
   awk '
-    /^# >>> clawd window colour/ { skip = 1; blank = 0; next }
-    skip { if (/^# <<< clawd window colour/) skip = 0; next }
+    function keep(  i) { while (above > 0) { print ""; above-- } for (i = 0; i < n; i++) print held[i]; n = 0; skip = 0 }
+    /^# >>> clawd window colour/ { if (skip) { while (n > 0 && held[n - 1] == "") n--; keep() } skip = 1; above = blank; blank = 0; n = 0; held[n++] = $0; next }
+    skip { held[n++] = $0; if (/^# <<< clawd window colour/) { skip = 0; n = 0; above = 0 } next }
     /^$/ { blank++; next }
     { while (blank > 0) { print ""; blank-- } print }
-    END { while (blank > 0) { print ""; blank-- } }
+    END { if (skip) keep(); while (blank > 0) { print ""; blank-- } }
   ' "$1" > "$1.clawd-tmp"
   cat "$1.clawd-tmp" > "$1"
   rm -f "$1.clawd-tmp"
@@ -87,17 +109,23 @@ elif [ -f "$rc" ] && grep -Eq '^[[:space:]]*(alias[[:space:]]+claude=|function[[
   note="$rc already has its own claude command, so the window colour was left out. Clawd and the theme work as usual."
 else
   touch "$rc"
-  sed "s/@SHADE@/$shade/; s/@TINT@/$tint/" >> "$rc" <<'EOF'
+  sed "s/@TINT@/$tint/" >> "$rc" <<'EOF'
 
 # >>> clawd window colour (added by Clawd's install.sh; delete this block to undo)
-# @SHADE@ while Claude Code runs, in Windows Terminal and VS Code only.
+# Brown or navy while Claude Code runs, to go with your Clawd theme, in Windows Terminal and VS Code only.
 # CLAWD_WINDOW=1 forces it, CLAWD_WINDOW=0 turns it off.
 function claude {
-  local tint=0
+  local tint=0 night='@TINT@'
+  case "$(sed -n 's/.*"theme"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" 2>/dev/null)" in
+    custom:clawd) night='#211812' ;;
+    custom:clawd-blue) night='#0f1724' ;;
+  esac
   if [ -t 1 ] && [ -z "${TMUX:-}" ] && [ "${CLAWD_WINDOW:-}" != 0 ]; then
     if [ -n "${WT_SESSION:-}" ] || [ "${TERM_PROGRAM:-}" = vscode ] || [ "${CLAWD_WINDOW:-}" = 1 ]; then tint=1; fi
   fi
-  if [ "$tint" = 1 ]; then printf '\033]11;@TINT@\007'; fi
+  # Clawd is told the colour, so his night sky can let it through; and these three show full colour without saying so
+  if [ "$tint" = 1 ]; then printf '\033]11;%s\007' "$night"; local -x CLAWD_NIGHT="$night"; fi
+  if [ -z "${TMUX:-}" ] && { [ -n "${WT_SESSION:-}" ] || [ "${TERM_PROGRAM:-}" = vscode ] || [ "${TERM_PROGRAM:-}" = mintty ]; }; then local -x COLORTERM=truecolor; fi
   command claude "$@"
   local code=$?
   if [ "$tint" = 1 ]; then printf '\033]111\007'; fi
@@ -108,7 +136,7 @@ EOF
 fi
 
 echo
-echo "$who is installed. Open a new terminal tab, type claude, run /theme and pick $theme."
+echo "Clawd is installed: $colour, with the $strip strip. Open a new terminal tab, type claude, run /theme and pick $theme."
+echo "Swap any time inside Claude Code: /clawd valley or /clawd simple for the strip, /theme for the colour."
 echo "In VS Code, start it in the terminal (View, Terminal). The Claude Code chat panel does not show him."
-echo "To switch to the $other Clawd later, run: bash install.sh $other"
 if [ -n "$note" ]; then echo "$note"; fi

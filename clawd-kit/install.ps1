@@ -1,8 +1,8 @@
 # Clawd for Claude Code on Windows PowerShell and PowerShell 7. Safe to rerun.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1          asks which Clawd
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 blue     or orange
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1                asks for his colour and his strip
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 blue valley    or name them: orange or blue, simple or valley. One word changes only that one.
 # -DocumentsDir puts the profiles elsewhere, for tests.
-param([string]$Clawd = '', [string]$DocumentsDir = [Environment]::GetFolderPath('MyDocuments'))
+param([string]$Clawd = '', [string]$Second = '', [string]$Rest = '', [string]$DocumentsDir = [Environment]::GetFolderPath('MyDocuments'))
 
 if ($IsMacOS -or $IsLinux) { Write-Host 'On macOS and Linux, run install.sh instead: bash install.sh'; exit 1 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -13,39 +13,56 @@ if (-not (Get-Command claude -CommandType Application -ErrorAction SilentlyConti
   exit 1
 }
 
-# Which Clawd: the argument, else the answer, else the one installed now (orange the first time).
-$current = if (Test-Path (Join-Path $config 'mods\clawd-peaks')) { 'blue' } else { 'orange' }
-if (-not $Clawd -and -not [Console]::IsInputRedirected) {
-  Write-Host 'Which Clawd?'
-  Write-Host '  1  orange, jumping trees'
-  Write-Host '  2  small and blue, hopping mountains'
-  $Clawd = Read-Host "Type 1 or 2, or press Enter for $current"
+# His colour and his strip: the words given, else the answers, else what is installed now (orange and simple the first time).
+$dest = Join-Path $config 'mods\clawd'
+$pickFile = Join-Path $dest 'hooks\pick.ts'
+$pick = @{ colour = 'orange'; strip = 'simple'; since = '0' }
+if (Test-Path -LiteralPath $pickFile) {
+  $line = [IO.File]::ReadAllText($pickFile)
+  foreach ($k in 'colour', 'strip', 'since') { if ($line -match "(?m)^export const pick.*\b${k}: '?([a-z0-9]+)") { $pick[$k] = $Matches[1] } }
+} elseif (Test-Path -LiteralPath (Join-Path $config 'mods\clawd-peaks')) { $pick.colour = 'blue' } # the blue Clawd was a mod of his own before 0.6.0
+$words = @("$Clawd $Second $Rest" -split '\s+' | Where-Object { $_ })
+if ($words.Count -eq 0 -and -not [Console]::IsInputRedirected) {
+  Write-Host 'Which colour?'
+  Write-Host '  1  orange'
+  Write-Host '  2  blue'
+  $answer = "$(Read-Host "Type 1 or 2, or press Enter for $($pick.colour)")".Trim()
+  if ($answer -eq '1') { $answer = 'orange' } elseif ($answer -eq '2') { $answer = 'blue' }
+  if ($answer) { $words += $answer }
+  Write-Host 'Which strip above your prompt?'
+  Write-Host '  1  simple: he runs and jumps while Claude works'
+  Write-Host '  2  valley: he acts out what Claude is doing'
+  $answer = "$(Read-Host "Type 1 or 2, or press Enter for $($pick.strip)")".Trim()
+  if ($answer -eq '1') { $answer = 'simple' } elseif ($answer -eq '2') { $answer = 'valley' }
+  if ($answer) { $words += $answer }
 }
-if (-not $Clawd) { $Clawd = $current }
-switch -regex ($Clawd.Trim()) {
-  '^(1|orange)$' { $mod = 'clawd'; $old = 'clawd-peaks'; $who = 'Clawd'; $theme = 'Clawd'; $shade = 'Brown'; $tint = '#211812'; $other = 'blue' }
-  '^(2|blue)$' { $mod = 'clawd-peaks'; $old = 'clawd'; $who = 'The blue Clawd'; $theme = 'Clawd Blue'; $shade = 'Navy'; $tint = '#0f1724'; $other = 'orange' }
-  default { Write-Host 'Pick orange or blue, like this: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 blue'; exit 1 }
+foreach ($word in $words) {
+  $word = $word.ToLowerInvariant()
+  if ($word -eq 'orange' -or $word -eq 'blue') { $pick.colour = $word }
+  elseif ($word -eq 'simple' -or $word -eq 'valley') { $pick.strip = $word; $pick.since = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } # tells the mod this strip is newer than one picked with /clawd
+  else { Write-Host 'Pick orange or blue, and simple or valley, like this: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 blue valley'; exit 1 }
 }
-$dest = Join-Path $config "mods\$mod"
+if ($pick.colour -eq 'blue') { $theme = 'Clawd Blue'; $tint = '#0f1724' } else { $theme = 'Clawd'; $tint = '#211812' }
 # whole names, since clawd also matches clawd-peaks (GOTCHAS 16)
 function Test-ClawdMarket($name) { ((& claude plugin marketplace list 2>$null) -join "`n") -match "(?m)^\s*> $([regex]::Escape($name))\s*$" }
 function Test-ClawdPlugin($name) { ((& claude plugin list 2>$null) -join "`n") -match "(?m)^\s*> $([regex]::Escape("$name@$name"))\s*$" }
 
-# The other Clawd comes out first: both draw in the same band and answer /clawd.
-if (Test-ClawdPlugin $old) { & claude plugin uninstall "$old@$old" | Out-Null }
-if (Test-ClawdMarket $old) { & claude plugin marketplace remove $old | Out-Null }
-$oldDir = Join-Path $config "mods\$old"
-if (Test-Path $oldDir) { Remove-Item -Recurse -Force $oldDir }
+# The blue Clawd of 0.5.0 and before comes out first: both would draw above the prompt and answer /clawd.
+if (Test-ClawdPlugin 'clawd-peaks') { & claude plugin uninstall 'clawd-peaks@clawd-peaks' | Out-Null }
+if (Test-ClawdMarket 'clawd-peaks') { & claude plugin marketplace remove 'clawd-peaks' | Out-Null }
+$peaks = Join-Path $config 'mods\clawd-peaks'
+if (Test-Path -LiteralPath $peaks) { Remove-Item -Recurse -Force -LiteralPath $peaks }
 
 # The mod installs from the config folder as a one-plugin marketplace.
 New-Item -ItemType Directory -Force -Path (Join-Path $config 'mods'), (Join-Path $config 'themes') | Out-Null
 if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-Copy-Item -Recurse (Join-Path $here $mod) $dest
-if (Test-ClawdMarket $mod) { & claude plugin marketplace update $mod } else { & claude plugin marketplace add $dest }
+Copy-Item -Recurse (Join-Path $here 'clawd') $dest
+$line = "export const pick: Pick = { strip: '$($pick.strip)', colour: '$($pick.colour)', since: $($pick.since) }"
+[IO.File]::WriteAllText($pickFile, ([IO.File]::ReadAllText($pickFile) -replace '(?m)^export const pick: Pick = [^\r\n]*', $line), (New-Object System.Text.UTF8Encoding $false))
+if (Test-ClawdMarket 'clawd') { & claude plugin marketplace update clawd } else { & claude plugin marketplace add $dest }
 if ($LASTEXITCODE -ne 0) { Write-Host 'Adding the Clawd marketplace failed; the lines above say why.'; exit 1 }
-if (-not (Test-ClawdPlugin $mod)) {
-  & claude plugin install "$mod@$mod"
+if (-not (Test-ClawdPlugin 'clawd')) {
+  & claude plugin install 'clawd@clawd'
   if ($LASTEXITCODE -ne 0) { Write-Host 'Installing Clawd failed; the lines above say why.'; exit 1 }
 }
 Copy-Item -Force (Join-Path $here 'clawd-theme.json') (Join-Path $config 'themes\clawd.json')
@@ -54,37 +71,51 @@ Copy-Item -Force (Join-Path $here 'clawd-blue-theme.json') (Join-Path $config 't
 # Window colour: a claude wrapper in each PowerShell profile present.
 $block = @'
 # >>> clawd window colour (added by Clawd's install.ps1; delete this block to undo)
-# @SHADE@ while Claude Code runs, in Windows Terminal and VS Code only.
+# Brown or navy while Claude Code runs, to go with your Clawd theme, in Windows Terminal and VS Code only.
 # CLAWD_WINDOW=1 forces it, CLAWD_WINDOW=0 turns it off.
 function claude {
   $exe = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $exe) { Write-Error 'Claude Code is not on the PATH.'; return }
+  $night = '@TINT@'
+  $settings = Join-Path $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }) 'settings.json'
+  if ((Test-Path -LiteralPath $settings) -and [IO.File]::ReadAllText($settings) -match '"theme"\s*:\s*"custom:(clawd|clawd-blue)"') {
+    $night = if ($Matches[1] -eq 'clawd') { '#211812' } else { '#0f1724' }
+  }
   $tint = $false
   if ($env:CLAWD_WINDOW -ne '0' -and -not [Console]::IsOutputRedirected) {
     if ($env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode' -or $env:CLAWD_WINDOW -eq '1') { $tint = $true }
   }
-  if ($tint) { [Console]::Write([char]27 + ']11;@TINT@' + [char]7) }
+  if ($tint) { [Console]::Write([char]27 + ']11;' + $night + [char]7) }
+  # Clawd is told the colour, so his night sky can let it through; and these two show full colour without always saying so
+  $told = $env:CLAWD_NIGHT; $full = $env:COLORTERM
+  if ($tint) { $env:CLAWD_NIGHT = $night }
+  if ($env:WT_SESSION -or $env:TERM_PROGRAM -eq 'vscode') { $env:COLORTERM = 'truecolor' }
   try {
     if ($MyInvocation.ExpectingInput) { $input | & $exe.Source @args } else { & $exe.Source @args }
   } finally {
     if ($tint) { [Console]::Write([char]27 + ']111' + [char]7) }
+    $env:CLAWD_NIGHT = $told; $env:COLORTERM = $full
   }
 }
 # <<< clawd window colour
 '@
-$block = $block.Replace('@SHADE@', $shade).Replace('@TINT@', $tint)
+$block = $block.Replace('@TINT@', $tint)
 
 # Drop an old block and the blank lines above it.
 function Remove-ClawdBlock([string[]]$lines) {
   $out = New-Object System.Collections.Generic.List[string]
-  $skip = $false; $blank = 0
+  $skip = $false; $blank = 0; $above = 0; $held = New-Object System.Collections.Generic.List[string]
   foreach ($l in $lines) {
-    if ($l -match '^# >>> clawd window colour') { $skip = $true; $blank = 0; continue }
-    if ($skip) { if ($l -match '^# <<< clawd window colour') { $skip = $false }; continue }
+    if ($l -match '^# >>> clawd window colour') {
+      if ($skip) { while ($above -gt 0) { $out.Add(''); $above-- }; $out.AddRange($held) } # no closing line: what followed is not ours
+      $skip = $true; $above = $blank; $blank = 0; $held.Clear(); $held.Add($l); continue
+    }
+    if ($skip) { $held.Add($l); if ($l -match '^# <<< clawd window colour') { $skip = $false }; continue }
     if ($l -eq '') { $blank++; continue }
     while ($blank -gt 0) { $out.Add(''); $blank-- }
     $out.Add($l)
   }
+  if ($skip) { while ($above -gt 0) { $out.Add(''); $above-- }; $out.AddRange($held) }
   while ($blank -gt 0) { $out.Add(''); $blank-- }
   return ,$out.ToArray()
 }
@@ -130,7 +161,7 @@ if ($policy -eq 'Restricted' -or $policy -eq 'AllSigned') {
 }
 
 Write-Host ''
-Write-Host "$who is installed. Open a new terminal tab, type claude, run /theme and pick $theme."
+Write-Host "Clawd is installed: $($pick.colour), with the $($pick.strip) strip. Open a new terminal tab, type claude, run /theme and pick $theme."
+Write-Host 'Swap any time inside Claude Code: /clawd valley or /clawd simple for the strip, /theme for the colour.'
 Write-Host 'In VS Code, start it in the terminal (View, Terminal). The Claude Code chat panel does not show him.'
-Write-Host "To switch to the $other Clawd later, run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 $other"
 foreach ($n in $notes) { Write-Host $n }

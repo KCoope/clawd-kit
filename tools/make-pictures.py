@@ -1,59 +1,71 @@
-"""Draws the README's pictures from the mods' own frames.
+"""Draws the README's pictures from the mod's own frames.
 
-    python tools/make-pictures.py
+    python tools/make-pictures.py                    every picture
+    python tools/make-pictures.py simple             only the simple strip's
+    python tools/make-pictures.py valley [state...]  only the valley's, or only those states
 
-Each mod runs under `claude plugin test` in a temporary copy, with a recording test in place of
-its own tests. The frames come back as JSON and are drawn cell by cell the way a terminal draws
-them: block glyphs as exact quarters, the ground line as the top eighth of a cell, anything else
-in a font. Writes docs/running.gif, docs/idle.png and docs/blue.gif at twice their shown size, so
-they stay sharp on high-density screens. Needs Pillow; each run picks new trees.
+Every picture comes in orange and in blue. The simple strip's, docs/simple/<colour>/*.gif, are recorded under
+`claude plugin test` in a temporary copy of the mod and drawn cell by cell the way a terminal draws them: block
+glyphs as exact quarters, the ground line as the top eighth of a cell, anything else in a font. The valley's,
+docs/valley/<colour>/*.gif, come from tools/valley/record.mjs, which plays the mod's own player (needs Node). All
+are twice their shown size, so they stay sharp on high-density screens. The valley's come out the same on every
+run; the simple strip's snow and trees differ. Needs Pillow.
 """
-import base64, json, os, shutil, struct, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COLUMNS, ROWS, TICK_MS = 72, 6, 90
-CW, CH = 16, 32  # one cell, at twice the 8 x 16 it is shown at
+CW, CH = 12, 24  # one cell; the README shows two pictures to a row, so this is twice the size on the page
 DEFAULT = 0x01000000
 GLYPH = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"
 FONTS = {  # first one found; text for ASCII, symbols for the snowflakes and heart
     "text": ["C:/Windows/Fonts/consola.ttf", "/System/Library/Fonts/Menlo.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"],
     "symbols": ["C:/Windows/Fonts/seguisym.ttf", "/System/Library/Fonts/Apple Symbols.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
 }
-MODS = {
-    "clawd": {"window": 0x211812, "sprite": 0xD97757},
-    "clawd-peaks": {"window": 0x0F1724, "sprite": 0x7CC4FF},
+LOOKS = {
+    "orange": {"window": 0x211812, "sprite": 0xD97757},
+    "blue": {"window": 0x0F1724, "sprite": 0x7CC4FF},
 }
 
-RECORDER = """import { mock, test } from 'claude-code/testing'
+# Each state is the strip itself, played again until a take shows what its caption says.
+RECORDER = """import { test } from 'claude-code/testing'
+import { PEAKS } from '../hooks/peaks'
+import { Simple } from '../hooks/simple'
+import { TREES } from '../hooks/trees'
 
-const PLUGIN = '%(plugin)s'
-const PHASES: [boolean, number][] = %(phases)s
-const props = (isWorking: boolean) => ({ hasSurvey: false, isCollapsed: false, isWorking, maxRows: 20, bodyColumns: %(columns)d, scroll: { offset: 0, bodyRows: 20 }, view: {} })
+const COLUMNS = %(columns)d
+type Shot = { cells: number[]; rows: { top: number; left: number; text: string }[]; x: number; lift: number }
+const span = (shots: Shot[]) => Math.max(...shots.map(s => s.x)) - Math.min(...shots.map(s => s.x))
+const highest = (shots: Shot[]) => Math.max(...shots.map(s => s.lift))
 
-test('record frames', { timeoutMs: 300_000 }, async ($, on) => {
-  const clock = mock.clock(on)
-  mock.store(on)
-  on('command.register', () => ({ value: { command: 'clawd' } }))
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ plugin: PLUGIN, component: 'AbovePrompt', requestId: 'band', surface: 'terminal', props: props(PHASES[0][0]) })
-  const frames: unknown[] = []
-  for (const [isWorking, ticks] of PHASES) {
-    await ui.redraw(props(isWorking))
-    for (let t = 0; t < ticks; t += 1) {
-      await clock.advance(%(tick)d)
-      const cells = String((await ui.find({ key: 'scene' }))?.props.cells)
-      const rows = []
-      for (const r of [0, 1, 2]) {
-        const box = (await ui.find({ type: 'Box', key: `clawd-${r}` }))?.props as { top: number; left: number } | undefined
-        if (box) rows.push({ top: box.top, left: box.left, text: (await ui.find({ type: 'Text', in: `clawd-${r}` }))?.text ?? '' })
+test('record', { timeoutMs: 120_000 }, async () => {
+  const all: Record<string, Record<string, Shot[]>> = {}
+  for (const [colour, look] of Object.entries({ orange: TREES, blue: PEAKS })) {
+    const states: Record<string, { play: (s: Simple, film: (ticks: number) => void) => void; shows: (shots: Shot[]) => boolean }> = {
+      // the run-up, then a jump over the tallest thing in his way
+      running: { play: (s, film) => { s.work(true); s.turnStart(); for (let i = 0; i < 330; i += 1) s.advance(); film(150) }, shows: shots => highest(shots.slice(50, 110)) === Math.max(...look.hop) && s_tall(shots.slice(50, 110)) },
+      waiting: { play: (s, film) => { film(110) }, shows: shots => span(shots) >= 16 && span(shots) <= 40 && highest(shots) === 0 && shots.at(-1)?.x === shots.at(-20)?.x },
+      done: { play: (s, film) => { s.work(true); s.turnStart(); for (let i = 0; i < 60; i += 1) s.advance(); film(14); s.work(false); s.turnEnd(); film(20) }, shows: shots => highest(shots.slice(0, 14)) === 0 && highest(shots) === 1 && span(shots) === 0 },
+      napping: { play: (s, film) => { for (let i = 0; i < 1995; i += 1) s.advance(); film(80) }, shows: shots => span(shots) === 0 && (shots[0]?.x ?? 0) > 12 && (shots[0]?.x ?? 0) < 45 },
+      clicked: { play: (s, film) => { for (let i = 0; i < 30; i += 1) s.advance(); film(6); s.press(); film(18) }, shows: shots => span(shots) === 0 && highest(shots.slice(0, 5)) === 0 },
+    }
+    const s_tall = (shots: Shot[]) => shots.some(s => (s.rows[0]?.top ?? 9) === 0)
+    all[colour] = {}
+    for (const [name, state] of Object.entries(states)) {
+      for (let takes = 1; ; takes += 1) {
+        if (takes > 600) throw new Error(`no take shows ${name}`)
+        const strip = new Simple(look), shots: Shot[] = []
+        strip.resize(COLUMNS)
+        const take = () => shots.push({ cells: [...strip.scene()], rows: strip.clawd().map((p, r) => ({ top: look.top + r - strip.lift(), left: strip.x + p.left, text: p.text })), x: strip.x, lift: strip.lift() })
+        state.play(strip, ticks => { for (let i = 0; i < ticks; i += 1) { strip.advance(); take() } })
+        if (!state.shows(shots)) continue
+        all[colour][name] = shots
+        break
       }
-      frames.push({ working: isWorking, cells, rows })
     }
   }
-  console.log('FRAMES' + JSON.stringify(frames))
-  await ui.unmount()
+  console.log('FRAMES' + JSON.stringify(all))
 })
 """
 
@@ -65,21 +77,21 @@ def font(kind, size):
     sys.exit("make-pictures: no %s font found; add one to FONTS" % kind)
 
 
-TEXT, SYMBOLS = font("text", 26), font("symbols", 24)
+TEXT, SYMBOLS = font("text", 20), font("symbols", 18)
 
 
-def record(mod, phases):
+def record():
     tmp = tempfile.mkdtemp(prefix="clawd-pictures-")
     try:
-        copy = os.path.join(tmp, mod)
-        shutil.copytree(os.path.join(ROOT, "clawd-kit", mod), copy, ignore=shutil.ignore_patterns("tests"))
+        copy = os.path.join(tmp, "clawd")
+        shutil.copytree(os.path.join(ROOT, "clawd-kit", "clawd"), copy, ignore=shutil.ignore_patterns("tests"))
         os.makedirs(os.path.join(copy, "tests"))
         with open(os.path.join(copy, "tests", "record.test.tsx"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(RECORDER % {"plugin": mod, "phases": json.dumps(phases), "columns": COLUMNS, "tick": TICK_MS})
+            fh.write(RECORDER % {"columns": COLUMNS})
         out = subprocess.run([shutil.which("claude") or "claude", "plugin", "test", copy], capture_output=True, encoding="utf-8", errors="replace")
         text = out.stdout + out.stderr
         if "FRAMES" not in text:
-            sys.exit("make-pictures: no frames from %s:\n%s" % (mod, text[-2000:]))
+            sys.exit("make-pictures: no frames recorded:\n%s" % text[-2000:])
         return json.loads(text[text.index("FRAMES") + 6:].split("\n")[0])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -103,12 +115,11 @@ def cell(d, cx, cy, ch, fg, bg):
         d.text((x0 + CW / 2, y0 + CH / 2), ch, fill=fg, font=TEXT if ord(ch) < 128 else SYMBOLS, anchor="mm")
 
 
-def draw(frame, mod):
-    window, sprite = rgb(MODS[mod]["window"], None), rgb(MODS[mod]["sprite"], None)
+def draw(frame, colour):
+    window, sprite = rgb(LOOKS[colour]["window"], None), rgb(LOOKS[colour]["sprite"], None)
     img = Image.new("RGB", (COLUMNS * CW, ROWS * CH), window)
     d = ImageDraw.Draw(img)
-    raw = base64.b64decode(frame["cells"])
-    words = struct.unpack("<%dI" % (len(raw) // 4), raw)
+    words = frame["cells"]
     for cy in range(ROWS):
         for cx in range(COLUMNS):
             i = (cy * COLUMNS + cx) * 3
@@ -120,34 +131,48 @@ def draw(frame, mod):
     return img
 
 
-def save_gif(frames, mod, name):
-    imgs = [draw(f, mod) for f in frames]
-    path = os.path.join(ROOT, "docs", name)
-    imgs[0].save(path, save_all=True, append_images=imgs[1:], duration=TICK_MS, loop=0)
-    print("wrote docs/%s: %d frames, %d bytes" % (name, len(imgs), os.path.getsize(path)))
+def simple():
+    for colour, states in record().items():
+        folder = os.path.join(ROOT, "docs", "simple", colour)
+        os.makedirs(folder, exist_ok=True)
+        for state, frames in states.items():
+            imgs = [draw(f, colour) for f in frames]
+            path = os.path.join(folder, state + ".gif")
+            imgs[0].save(path, save_all=True, append_images=imgs[1:], duration=TICK_MS, loop=0)
+            print("wrote docs/simple/%s/%s.gif: %d frames, %d bytes" % (colour, state, len(imgs), os.path.getsize(path)))
+
+
+def valley(states):
+    script = os.path.join(ROOT, "tools", "valley", "record.mjs")
+    known = subprocess.run(["node", script, "--list"], capture_output=True, encoding="utf-8", check=True).stdout.split()
+    for colour, state in ((c, s) for c in LOOKS for s in states or known):
+        folder = os.path.join(ROOT, "docs", "valley", colour)
+        os.makedirs(folder, exist_ok=True)
+        out = subprocess.run(["node", script, state, colour], capture_output=True, check=True).stdout
+        head, pixels = out.split(b"\n", 1)
+        head = json.loads(head)
+        w, h = head["width"], head["height"]
+        colours = [v for c in head["palette"] for v in ((c >> 16) & 255, (c >> 8) & 255, c & 255)]
+        imgs = []
+        for i, letters in enumerate(head["letters"]):
+            img = Image.frombytes("P", (w, h), pixels[i * w * h:(i + 1) * w * h])
+            img.putpalette(colours)
+            d = ImageDraw.Draw(img)
+            d.fontmode = "1"  # whole pixels: a palette has no room for soft edges
+            for x, y, ch, ink in letters:
+                d.text((x, y), ch, fill=ink, font=TEXT if ord(ch) < 128 else SYMBOLS, anchor="mm")
+            imgs.append(img)
+        path = os.path.join(folder, state + ".gif")
+        imgs[0].save(path, save_all=True, append_images=imgs[1:], duration=head["ms"], loop=0, disposal=1)
+        print("wrote docs/valley/%s/%s.gif: %d frames, %d colours, %d bytes" % (colour, state, len(imgs), head["colours"], os.path.getsize(path)))
 
 
 def main():
-    orange = record("clawd", [[True, 500], [False, 60]])
-    # the orange one tucks his feet in over a tall tree: his head row on row 0 and two rows drawn
-    tuck = next((i for i, f in enumerate(orange) if f["working"] and i > 80 and len(f["rows"]) == 2 and f["rows"][0]["top"] == 0), None)
-    if tuck is None:
-        sys.exit("make-pictures: no tucked jump recorded; run it again")
-    save_gif(orange[tuck - 80:tuck + 70], "clawd", "running.gif")
-
-    # between turns: standing with his eyes to the front, the score from the work before
-    idle = [f for f in orange[-40:] if len(f["rows"]) == 3]
-    front = max(set(f["rows"][1]["text"] for f in idle), key=lambda t: sum(f["rows"][1]["text"] == t for f in idle))
-    still = [f for f in idle if f["rows"][1]["text"] == front][-1]
-    draw(still, "clawd").save(os.path.join(ROOT, "docs", "idle.png"))
-    print("wrote docs/idle.png")
-
-    blue = record("clawd-peaks", [[True, 500]])
-    # the blue one clears a tall peak at three rows up: his head row on row 0
-    top = next((i for i, f in enumerate(blue) if i > 80 and f["rows"] and f["rows"][0]["top"] == 0), None)
-    if top is None:
-        sys.exit("make-pictures: no three-row jump recorded; run it again")
-    save_gif(blue[top - 80:top + 70], "clawd-peaks", "blue.gif")
+    what = sys.argv[1:2]
+    if what != ["valley"]:
+        simple()
+    if what != ["simple"]:
+        valley(sys.argv[2:])
 
 
 if __name__ == "__main__":

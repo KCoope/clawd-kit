@@ -1,7 +1,7 @@
 {
   "name": "clawd",
-  "version": "0.5.0",
-  "description": "Clawd in falling snow above the prompt: hops the trees while Claude works, wanders and naps while you wait, jumps when pressed.",
+  "version": "0.6.0",
+  "description": "Clawd above the prompt, in orange or blue: a simple strip where he hops trees or mountains while Claude works, or a valley where he acts out what Claude is doing.",
   "author": { "name": "Studio CG" },
   "license": "MIT",
   "types": "./types/index.d.ts"

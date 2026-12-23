@@ -13,7 +13,7 @@ import os, re, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.join(ROOT, "clawd-kit")
 OUT = os.path.join(ROOT, "clawd-kit.zip")
-TEXT = (".sh", ".ps1", ".md", ".json", ".tsx", ".ts")
+TEXT = (".sh", ".ps1", ".md", ".json", ".tsx", ".ts", ".js")
 LOCAL_PATH = re.compile(rb"[A-Za-z]:[\\/]+Users[\\/]+|/Users/[^/\s]+/|/home/[^/\s]+/")
 
 
